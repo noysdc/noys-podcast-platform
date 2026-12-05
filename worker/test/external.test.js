@@ -32,6 +32,11 @@ test("RSS URL validation requires public HTTPS hostnames", () => {
   for (const url of [
     "http://feeds.example.org/show.xml",
     "https://127.0.0.1/feed.xml",
+    "https://2130706433/feed.xml",
+    "https://0x7f000001/feed.xml",
+    "https://0177.0.0.1/feed.xml",
+    "https://[::1]/feed.xml",
+    "https://[::ffff:127.0.0.1]/feed.xml",
     "https://localhost/feed.xml",
     "https://metadata.google.internal/feed.xml",
     "https://user:pass@feeds.example.org/feed.xml",
