@@ -26,8 +26,8 @@ function validatePodcastSlug(slug) {
 }
 async function getPodcastConfig(env, slug) {
   validatePodcastSlug(slug);
-  const root = env.PODCASTS_PATH || "podcasts";
-  const path = `${root}/${slug}/show.json`;
+  const root2 = env.PODCASTS_PATH || "podcasts";
+  const path = `${root2}/${slug}/show.json`;
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
   const item = await githubJson(url, env);
   const show = JSON.parse(decodeContent(item.content));
@@ -36,8 +36,8 @@ async function getPodcastConfig(env, slug) {
 }
 async function getPodcastEpisodes(env, slug) {
   validatePodcastSlug(slug);
-  const root = env.PODCASTS_PATH || "podcasts";
-  const path = `${root}/${slug}/episodes`;
+  const root2 = env.PODCASTS_PATH || "podcasts";
+  const path = `${root2}/${slug}/episodes`;
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
   const items = await githubJson(url, env);
   if (!Array.isArray(items)) throw new Error(`Episode directory missing for podcast ${slug}`);
@@ -429,9 +429,9 @@ function anchorIsValid(anchor) {
   }
   return true;
 }
-function anchorNames(root) {
+function anchorNames(root2) {
   const anchors = /* @__PURE__ */ new Set();
-  visit(root, {
+  visit(root2, {
     Value(_key, node) {
       if (node.anchor)
         anchors.add(node.anchor);
@@ -11279,7 +11279,7 @@ async function resolveRedirect(request, env) {
 
 // src/telegram.js
 var API2 = "https://api.github.com";
-var ROOT = "podcasts";
+var root = (env) => env.PODCASTS_PATH || "podcasts";
 var JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
@@ -11394,7 +11394,7 @@ async function getAction(env, actionKey) {
   return env.DB.prepare("SELECT file_path,content_sha FROM telegram_actions WHERE action_key=? AND expires_at>?").bind(actionKey, (/* @__PURE__ */ new Date()).toISOString()).first();
 }
 async function listEpisodeFiles(env, slug) {
-  const items = await githubGet(env, `${ROOT}/${slug}/episodes`);
+  const items = await githubGet(env, `${root(env)}/${slug}/episodes`);
   if (!Array.isArray(items)) throw new Error("\u067E\u0648\u0634\u0647\u0654 \u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627 \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.");
   const files = items.filter((x) => x.type === "file" && x.name.endsWith(".md") && !x.name.startsWith("_") && x.name.toLowerCase() !== "readme.md");
   const result = [];
@@ -11590,7 +11590,7 @@ async function showEpisodeAnalytics(env, chatId, index, days = 7) {
 }
 async function loadPrimaryShow(env) {
   const slug = env.PRIMARY_PODCAST_SLUG || "sample";
-  const file = await githubGet(env, `${ROOT}/${slug}/show.json`);
+  const file = await githubGet(env, `${root(env)}/${slug}/show.json`);
   const show = JSON.parse(file.content);
   if (!show.podcast_id || show.slug !== slug) throw new Error("\u067E\u06CC\u06A9\u0631\u0628\u0646\u062F\u06CC \u067E\u0627\u062F\u06A9\u0633\u062A \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.");
   await env.DB.prepare(`INSERT INTO podcasts(podcast_id,slug,title,status) VALUES(?,?,?,?)
@@ -11740,7 +11740,7 @@ async function importIncomingBatch(env, chatId, rawUrl, offset = 0) {
     };
     const body = "\n\n## \u0645\u062A\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F\n\n[\u0645\u062A\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F \u067E\u0633 \u0627\u0632 \u0627\u0646\u062A\u0642\u0627\u0644 \u0635\u0648\u062A \u0648 \u0622\u0645\u0627\u062F\u0647\u200C\u0633\u0627\u0632\u06CC \u062A\u06A9\u0645\u06CC\u0644 \u0634\u0648\u062F.]\n";
     try {
-      await githubWrite(env, `${ROOT}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft");
+      await githubWrite(env, `${root(env)}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft");
       created++;
       knownGuids.add(episode.guid);
     } catch (error) {
@@ -11916,7 +11916,7 @@ ${current.data.confirmation_phrase}
       chapters: { items: [] },
       internal_notes: ""
     };
-    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
+    const path = `${root(env)}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
     const content = renderDocument(metadata, "\n\n## \u0645\u062A\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F\n\n");
     try {
       await githubWrite(env, path, content, "Telegram: create draft episode");
