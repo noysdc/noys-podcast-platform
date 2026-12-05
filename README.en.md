@@ -6,7 +6,7 @@
 
 **A free and open-source platform for hosting, managing, and publishing podcasts on infrastructure that you deploy and control.**
 
-This project was initiated and designed by **unes shojaei**, an Iranian podcaster. It grew out of a practical need: a way to publish episodes, provide standards-based RSS feeds, manage audio delivery, and inspect basic delivery activity without being locked into a paid hosting subscription.
+This project was initiated and designed by **Younes Shojaei**, an Iranian podcaster. It grew out of a practical need: a way to publish episodes, provide standards-based RSS feeds, manage audio delivery, and inspect basic delivery activity without being locked into a paid hosting subscription.
 
 The goal is to let podcasters deploy their own publishing infrastructure using their own accounts and resources, retain control of their data, and use the software without paying a subscription to this project's creator.
 
@@ -258,11 +258,7 @@ For security vulnerabilities, use the private reporting process described in [SE
 
 This project is released under the [MIT License](LICENSE). You may use, modify, and redistribute the software under the terms of that license. The project license does not make third-party services such as GitHub or Cloudflare free of charge.
 
-**unes shojaei**  
+**Younes Shojaei**  
 Founder & Project Designer | Iranian Podcaster
 
 An independent project to make podcast publishing tools more accessible and give creators more control over their publishing infrastructure.
-
-## Episode capacity
-
-The application does not define a fixed 45-episode cap. There is no product-level quota of 45 episodes; practical capacity remains subject to GitHub API, Cloudflare Workers and D1 limits, repository size, and request volume. “Unlimited” means no fixed quota in the software, not infinite infrastructure capacity.
