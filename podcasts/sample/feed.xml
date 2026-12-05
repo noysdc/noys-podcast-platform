@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>Sample Podcast</title>
+<link>https://example.com</link>
+<language>en-US</language>
+<description><![CDATA[Replace this text with your podcast description.]]></description>
+<itunes:author>Podcast Creator</itunes:author>
+<itunes:subtitle>A sample podcast description</itunes:subtitle>
+
+<itunes:summary><![CDATA[Replace this text with your podcast description.]]></itunes:summary>
+<itunes:type>episodic</itunes:type>
+<itunes:explicit>false</itunes:explicit>
+
+<itunes:category text="Society &amp; Culture"><itunes:category text="Documentary"/></itunes:category>
+<itunes:image href="https://example.com/cover.jpg"/>
+<atom:link href="https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/sample/feed.xml" rel="self" type="application/rss+xml"/>
+
+</channel>
+</rss>
