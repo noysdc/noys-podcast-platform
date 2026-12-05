@@ -12243,7 +12243,7 @@ var index_default = { async fetch(request, env) {
   } catch (error) {
     console.error("Podcast Platform Worker error", error);
     const status = /not found|archived|paused|GitHub API 404/i.test(error.message) ? 404 : 500;
-    return json2({ error: status === 404 ? "Not found" : "Internal service error", message: error.message }, status);
+    return json2({ error: status === 404 ? "Not found" : "Internal service error" }, status);
   }
 }, scheduled(controller, env, ctx) {
   ctx.waitUntil(runScheduledChecks(env));
