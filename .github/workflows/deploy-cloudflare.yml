@@ -1,6 +1,14 @@
 name: Deploy Podcast Platform to Cloudflare
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "worker/src/**"
+      - "worker/package.json"
+      - "worker/package-lock.json"
+      - "worker/wrangler.toml"
+      - "migrations/**"
   workflow_dispatch:
     inputs:
       public_origin:
