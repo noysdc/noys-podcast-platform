@@ -11,6 +11,7 @@ on:
       - ".github/workflows/publish-episode.yml"
       - ".github/workflows/worker-tests.yml"
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "worker/**"
       - "migrations/**"
