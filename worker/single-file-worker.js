@@ -68,10 +68,28 @@ async function getPodcastEpisodes(env, slug) {
     }));
   }
 }
-async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null) {
+async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null, browserDownloadUrl = null, lengthBytes = null) {
   const match = /^release:([^/]+)\/(.+)$/.exec(storageKey || "");
   if (!match) throw new Error("Unsupported audio storage_key. Expected release:TAG/ASSET_FILENAME.");
   const [, tag, filename] = match;
+  if (browserDownloadUrl) {
+    const downloadUrl = new URL(browserDownloadUrl);
+    if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" || !downloadUrl.pathname.includes("/releases/download/")) {
+      throw new Error("Invalid GitHub Release browser_download_url.");
+    }
+    if (method === "HEAD") return new Response(null, { status: 200, headers: {
+      "Content-Type": "application/octet-stream",
+      ...Number.isSafeInteger(lengthBytes) && lengthBytes > 0 ? { "Content-Length": String(lengthBytes) } : {},
+      "Accept-Ranges": "bytes"
+    } });
+    const direct = await fetch(downloadUrl.toString(), {
+      headers: { ...rangeHeader ? { Range: rangeHeader } : {}, ...ifRangeHeader ? { "If-Range": ifRangeHeader } : {} },
+      redirect: "follow"
+    });
+    if (!direct.ok && direct.status !== 416) throw new Error(`GitHub Release download returned HTTP ${direct.status}`);
+    if (rangeHeader && direct.status === 200) throw new Error("Audio origin ignored the Range request; refusing to send the full file as a partial response.");
+    return direct;
+  }
   const release = await githubJson(`${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`, env);
   const asset = (release.assets || []).find((x) => x.name === filename);
   if (!asset) throw new Error("Audio asset not found in the configured GitHub Release.");
@@ -6684,7 +6702,7 @@ var passthrough = ["content-type", "content-length", "content-range", "accept-ra
 async function serveAudio(request, env, episode) {
   const method = request.method;
   if (!["GET", "HEAD"].includes(method)) return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
-  const upstream = await getReleaseAsset(env, episode.audio.storage_key, request.headers.get("range"), method, request.headers.get("if-range"));
+  const upstream = await getReleaseAsset(env, episode.audio.storage_key, request.headers.get("range"), method, request.headers.get("if-range"), episode.audio.browser_download_url || null, episode.audio.length_bytes || null);
   const headers2 = new Headers();
   for (const key2 of passthrough) {
     const value = upstream.headers.get(key2);
