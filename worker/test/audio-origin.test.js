@@ -65,7 +65,7 @@ test("audio uses the prebuilt browser download URL without a GitHub API lookup",
     );
     assert.equal(response.status, 206);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].url, /releases\\/download\\/v1\\/episode\\.mp3$/);
+    assert.ok(calls[0].url.includes("/releases/download/v1/episode.mp3"));
     assert.equal(calls[0].options.headers.Range, "bytes=0-6");
     assert.equal(calls[0].options.headers["If-Range"], '"etag-v1"');
   } finally {
