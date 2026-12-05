@@ -9669,7 +9669,7 @@ async function runScheduledChecks(env) {
   } catch (error) {
     console.error("Could not update health alert state", error);
   }
-  return { ok: issues.length === 0, issues };
+  return issues.length ? { ok: false, issues } : { ok: true };
 }
 async function runScheduledAnalyticsReport(env, days) {
   try {
