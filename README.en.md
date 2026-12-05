@@ -36,7 +36,7 @@ The goal is to let podcasters deploy their own publishing infrastructure using t
 
 This repository contains the software for a podcast hosting platform. Instead of depending on a closed hosting provider for every show, you can place the code in your own GitHub account, deploy a Cloudflare Worker, and create your own Cloudflare D1 database.
 
-Podcast and episode metadata live in your GitHub repository. The Worker uses that information to serve RSS feeds and public episode routes. Structured operational data and request analytics are stored in D1.
+Podcast and episode metadata live in your GitHub repository. A publishing workflow builds the `episodes.json` index and prebuilt `feed.xml`; the Worker serves the finished feed and uses the index for audio routes. Structured operational data and request analytics are stored in D1.
 
 The project is intended for podcasters and teams who want more control over publishing, metadata, and infrastructure and are comfortable configuring and maintaining their own services.
 
@@ -48,7 +48,7 @@ This is deployable software, not a ready-made hosted account. Each operator must
 | --- | --- |
 | GitHub Repository | Source code, podcast configuration, episode Markdown files, and workflows |
 | GitHub Releases | Current storage location for episode audio files |
-| Cloudflare Workers | Runs the API and serves RSS feeds, episode routes, and audio delivery |
+| Cloudflare Workers | Serves prebuilt RSS feeds, episode routes, and audio delivery |
 | Cloudflare D1 | Stores structured data, request analytics, administrative data, and operational records |
 | GitHub Actions | Runs tests, builds the single-file Worker, publishes episodes, and creates database backups |
 | Telegram Bot (optional) | Private administrative tools for selected operations and reports |
@@ -66,7 +66,7 @@ This is deployable software, not a ready-made hosted account. Each operator must
 
 ### RSS feeds and episode publishing
 
-- Generate standards-based RSS feeds for podcast applications
+- Generate standards-based RSS feeds during publishing and serve the finished feed to podcast apps
 - Support common RSS metadata and podcast namespace tags
 - Stable routes for each episode and its audio file
 - Support full, trailer, and bonus episode types
