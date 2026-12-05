@@ -9881,7 +9881,7 @@ var index_default = { async fetch(request, env) {
     ctx.waitUntil(runScheduledAnalyticsReport(env, 1));
     return;
   }
-  if (controller.cron === "15 9 * * 1") {
+  if (controller.cron === "15 9 * * MON") {
     ctx.waitUntil(runScheduledAnalyticsReport(env, 7));
     return;
   }
