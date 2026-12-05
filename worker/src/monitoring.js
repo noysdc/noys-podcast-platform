@@ -79,7 +79,7 @@ export async function runScheduledChecks(env) {
     const episode = episodes[0];
     if (!episode) {
       await record(env, podcastId, "audio", "latest published episode", "warning", "No published episode is available for an audio-origin check.");
-      issues.push("هنوز اپیزود منتشرشده‌ای برای بررسی فایل صوتی وجود ندارد.");
+
     } else {
       const request = new Request(new URL(episode.audio.path, origin), {
         method: "HEAD",
