@@ -91,24 +91,76 @@ async function getPodcastEpisodes(env, slug) {
     }));
   }
 }
-async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null, browserDownloadUrl = null, lengthBytes = null) {
+var releaseAssetRedirectCache = /* @__PURE__ */ new Map();
+var RELEASE_REDIRECT_TTL_MS = 3 * 60 * 1e3;
+async function fetchSignedReleaseAsset(env, assetApiUrl, rangeHeader, ifRangeHeader) {
+  const parsed = new URL(assetApiUrl);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "api.github.com" || !parsed.pathname.includes("/releases/assets/")) {
+    throw new Error("Invalid GitHub Release asset API URL.");
+  }
+  const cacheKey = parsed.toString();
+  const download = async (refresh) => {
+    const cached = !refresh && releaseAssetRedirectCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return { url: cached.url };
+    const response2 = await fetch(cacheKey, {
+      headers: headers(env, { Accept: "application/octet-stream" }),
+      redirect: "manual"
+    });
+    if (response2.status === 302 || response2.status === 301 || response2.status === 303) {
+      const location = response2.headers.get("location");
+      if (!location) throw new Error("GitHub Release API redirect did not include a download URL.");
+      releaseAssetRedirectCache.set(cacheKey, { url: location, expiresAt: Date.now() + RELEASE_REDIRECT_TTL_MS });
+      return { url: location };
+    }
+    if (!response2.ok && response2.status !== 416) {
+      throw new Error(`GitHub Release asset API returned HTTP ${response2.status}`);
+    }
+    return { response: response2 };
+  };
+  let target = await download(false);
+  if (target.response) return target.response;
+  const requestHeaders = {
+    ...rangeHeader ? { Range: rangeHeader } : {},
+    ...ifRangeHeader ? { "If-Range": ifRangeHeader } : {}
+  };
+  let response = await fetch(target.url, { headers: requestHeaders, redirect: "follow" });
+  if (response.status === 403 || response.status === 404) {
+    releaseAssetRedirectCache.delete(cacheKey);
+    target = await download(true);
+    if (target.response) return target.response;
+    response = await fetch(target.url, { headers: requestHeaders, redirect: "follow" });
+  }
+  if (!response.ok && response.status !== 416) throw new Error(`Signed GitHub Release download returned HTTP ${response.status}`);
+  if (rangeHeader && response.status === 200) {
+    throw new Error("Audio origin ignored the Range request; refusing to send the full file as a partial response.");
+  }
+  return response;
+}
+async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null, browserDownloadUrl = null, lengthBytes = null, assetApiUrl = null) {
   const match = /^release:([^/]+)\/(.+)$/.exec(storageKey || "");
   if (!match) throw new Error("Unsupported audio storage_key. Expected release:TAG/ASSET_FILENAME.");
   const [, tag, filename] = match;
+  if (method === "HEAD") return new Response(null, { status: 200, headers: {
+    "Content-Type": "application/octet-stream",
+    ...Number.isSafeInteger(lengthBytes) && lengthBytes > 0 ? { "Content-Length": String(lengthBytes) } : {},
+    "Accept-Ranges": "bytes"
+  } });
+  if (assetApiUrl) return fetchSignedReleaseAsset(env, assetApiUrl, rangeHeader, ifRangeHeader);
   if (browserDownloadUrl) {
     const downloadUrl = new URL(browserDownloadUrl);
     if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" || !downloadUrl.pathname.includes("/releases/download/")) {
       throw new Error("Invalid GitHub Release browser_download_url.");
     }
-    if (method === "HEAD") return new Response(null, { status: 200, headers: {
-      "Content-Type": "application/octet-stream",
-      ...Number.isSafeInteger(lengthBytes) && lengthBytes > 0 ? { "Content-Length": String(lengthBytes) } : {},
-      "Accept-Ranges": "bytes"
-    } });
     const direct = await fetch(downloadUrl.toString(), {
       headers: { ...rangeHeader ? { Range: rangeHeader } : {}, ...ifRangeHeader ? { "If-Range": ifRangeHeader } : {} },
       redirect: "follow"
     });
+    if ((direct.status === 403 || direct.status === 404) && env.GITHUB_TOKEN) {
+      const release2 = await githubJson(`${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`, env);
+      const asset2 = (release2.assets || []).find((item) => item.name === filename);
+      if (!asset2) throw new Error("Audio asset not found in the configured GitHub Release.");
+      return fetchSignedReleaseAsset(env, asset2.url, rangeHeader, ifRangeHeader);
+    }
     if (!direct.ok && direct.status !== 416) throw new Error(`GitHub Release download returned HTTP ${direct.status}`);
     if (rangeHeader && direct.status === 200) throw new Error("Audio origin ignored the Range request; refusing to send the full file as a partial response.");
     return direct;
@@ -116,19 +168,7 @@ async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifR
   const release = await githubJson(`${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/tags/${encodeURIComponent(tag)}`, env);
   const asset = (release.assets || []).find((x) => x.name === filename);
   if (!asset) throw new Error("Audio asset not found in the configured GitHub Release.");
-  if (method === "HEAD") return new Response(null, { status: 200, headers: {
-    "Content-Type": "application/octet-stream",
-    "Content-Length": String(asset.size),
-    "Accept-Ranges": "bytes"
-  } });
-  const response = await fetch(asset.url, { headers: headers(env, {
-    "Accept": "application/octet-stream",
-    ...rangeHeader ? { Range: rangeHeader } : {},
-    ...ifRangeHeader ? { "If-Range": ifRangeHeader } : {}
-  }), redirect: "follow" });
-  if (!response.ok && response.status !== 416) throw new Error(`GitHub Release asset returned HTTP ${response.status}`);
-  if (rangeHeader && response.status === 200) throw new Error("Audio origin ignored the Range request; refusing to send the full file as a partial response.");
-  return response;
+  return fetchSignedReleaseAsset(env, asset.url, rangeHeader, ifRangeHeader);
 }
 
 // node_modules/yaml/browser/dist/nodes/identity.js
