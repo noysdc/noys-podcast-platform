@@ -16,8 +16,10 @@ PUBLIC_ORIGIN = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
 binding = "DB"
 database_name = "podcast-platform-db"
 database_id = "REPLACE-WITH-YOUR-D1-DATABASE-ID"
+migrations_dir = "../migrations"
 
-# Configure GITHUB_TOKEN as a Worker secret. Never put credentials in this file.
+# Configure credentials with: npx wrangler secret put SECRET_NAME
+# Never put tokens or administrator IDs in this file.
 
 [triggers]
 crons = ["0 */6 * * *"]
