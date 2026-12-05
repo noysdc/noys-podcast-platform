@@ -64,7 +64,7 @@ export function parseFeed(xml) {
   const description = firstText(channel?.description, channel?.["itunes:summary"], atom?.subtitle, atom?.description);
   const siteUrl = firstText(channel?.link, atomLink(atom?.link, "alternate"));
   const items = channel ? asArray(channel.item) : asArray(atom.entry);
-  const episodes = items.slice(0, 5000).map(item => {
+  const episodes = items.map(item => {
     const link = firstText(item.link?.["@_href"], item.link, atomLink(item.link, "alternate"));
     const itemTitle = firstText(item.title, "Untitled episode");
     const publishedAt = safeDate(firstText(item.pubDate, item["dc:date"], item.published, item.updated));
@@ -168,24 +168,48 @@ export async function ingestExternalRss(db, rawUrl) {
     VALUES (?,?,'rss_metadata','running',?,0,'{}')`).bind(syncId, podcastId, now).run();
   let saved = 0;
   try {
+    const records = [];
     for (const episode of feed.episodes) {
       episode.episode_key = await stableEpisodeKey(episode.guid);
-      await db.prepare(`INSERT INTO external_episodes
+      records.push({
+        external_episode_id: crypto.randomUUID(),
+        episode_key: episode.episode_key,
+        guid: episode.guid,
+        title: episode.title,
+        description: episode.description,
+        link_url: episode.link_url,
+        enclosure_url: episode.enclosure_url,
+        published_at: episode.published_at,
+        duration_seconds: episode.duration_seconds,
+        metadata_json: episode.metadata_json,
+        last_seen_at: now
+      });
+    }
+
+    // One JSON payload per statement keeps each statement under D1's bound-parameter
+    // and row-size limits. db.batch counts as one D1 query for the Worker invocation.
+    const statements = [];
+    for (let offset = 0; offset < records.length; offset += 250) {
+      const chunk = records.slice(offset, offset + 250);
+      statements.push(db.prepare(`INSERT INTO external_episodes
         (external_episode_id,external_podcast_id,episode_key,guid,title,description,link_url,enclosure_url,published_at,duration_seconds,metadata_json,last_seen_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        SELECT json_extract(value,'$.external_episode_id'),?,json_extract(value,'$.episode_key'),
+          json_extract(value,'$.guid'),json_extract(value,'$.title'),json_extract(value,'$.description'),
+          json_extract(value,'$.link_url'),json_extract(value,'$.enclosure_url'),json_extract(value,'$.published_at'),
+          json_extract(value,'$.duration_seconds'),json_extract(value,'$.metadata_json'),json_extract(value,'$.last_seen_at')
+        FROM json_each(?) WHERE true
         ON CONFLICT(external_podcast_id,guid) DO UPDATE SET
           episode_key=excluded.episode_key,title=excluded.title,description=excluded.description,
           link_url=excluded.link_url,enclosure_url=excluded.enclosure_url,published_at=excluded.published_at,
           duration_seconds=excluded.duration_seconds,metadata_json=excluded.metadata_json,last_seen_at=excluded.last_seen_at`)
-        .bind(crypto.randomUUID(), podcastId, episode.episode_key, episode.guid, episode.title, episode.description,
-          episode.link_url, episode.enclosure_url, episode.published_at, episode.duration_seconds,
-          episode.metadata_json, now).run();
-      saved++;
+        .bind(podcastId, JSON.stringify(chunk)));
     }
-    await db.prepare(`UPDATE external_sync_runs SET status='success',finished_at=?,records_processed=?,details_json=?
-      WHERE sync_run_id=?`).bind(new Date().toISOString(), saved, JSON.stringify({ final_rss_url: finalUrl }), syncId).run();
-    await db.prepare(`UPDATE external_podcasts SET last_rss_sync_at=?,last_sync_error=NULL,updated_at=? WHERE external_podcast_id=?`)
-      .bind(new Date().toISOString(), new Date().toISOString(), podcastId).run();
+    statements.push(db.prepare(`UPDATE external_sync_runs SET status='success',finished_at=?,records_processed=?,details_json=?
+      WHERE sync_run_id=?`).bind(new Date().toISOString(), records.length, JSON.stringify({ final_rss_url: finalUrl }), syncId));
+    statements.push(db.prepare(`UPDATE external_podcasts SET last_rss_sync_at=?,last_sync_error=NULL,updated_at=? WHERE external_podcast_id=?`)
+      .bind(new Date().toISOString(), new Date().toISOString(), podcastId));
+    if (statements.length) await db.batch(statements);
+    saved = records.length;
     return { external_podcast_id: podcastId, title: feed.title, episodes_seen: feed.episodes.length, episodes_saved: saved, status: "rss_only" };
   } catch (error) {
     await db.prepare(`UPDATE external_sync_runs SET status='failed',finished_at=?,records_processed=?,error_message=?
