@@ -158,5 +158,13 @@ export default { async fetch(request,env) {
     return json({error:status===404?"Not found":"Internal service error"},status);
   }
 }, scheduled(controller,env,ctx) {
+  if (controller.cron === "0 9 * * *") {
+    ctx.waitUntil(runScheduledAnalyticsReport(env, 1));
+    return;
+  }
+  if (controller.cron === "15 9 * * 1") {
+    ctx.waitUntil(runScheduledAnalyticsReport(env, 7));
+    return;
+  }
   ctx.waitUntil(runScheduledChecks(env));
 }};
