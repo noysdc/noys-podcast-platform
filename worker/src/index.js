@@ -11,6 +11,8 @@ import { isPublicOriginConfigured } from "./config.js";
 const json=(data,status=200)=>new Response(JSON.stringify(data,null,2),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const origin=env=>(env.PUBLIC_ORIGIN||"").replace(/\/$/,"");
 const primary=env=>env.PRIMARY_PODCAST_SLUG||"sample";
+const isolatePodcastCache = new Map();
+const CACHE_TTL_MS = 60_000;
 async function podcastContext(env,slug) {
   validatePodcastSlug(slug);
   const cache=globalThis.caches?.default;
