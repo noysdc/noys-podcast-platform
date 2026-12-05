@@ -1,0 +1,49 @@
+name: Build podcast episode indexes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "podcasts/**/episodes/*.md"
+      - "podcasts/**/show.json"
+      - ".github/scripts/build-episode-index.mjs"
+      - ".github/workflows/build-episode-index.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-episode-index-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install YAML parser
+        run: npm install --no-save --package-lock=false yaml@2.8.1
+
+      - name: Build episode indexes
+        run: node .github/scripts/build-episode-index.mjs
+
+      - name: Commit generated indexes
+        run: |
+          git add -- 'podcasts/**/episodes.json'
+          if git diff --cached --quiet; then
+            echo "Episode indexes are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build podcast episode indexes"
+          git push origin HEAD:main
