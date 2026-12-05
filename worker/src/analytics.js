@@ -54,6 +54,6 @@ export async function recordAudioRequest(env,request,podcastId,episodeId,respons
     response_304_count=response_304_count+excluded.response_304_count,error_count=error_count+excluded.error_count,
     bot_filtered_count=bot_filtered_count+excluded.bot_filtered_count,bytes_reported=bytes_reported+excluded.bytes_reported,
     updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
-    .bind(d.day,podcastId,episodeId,d.app,d.platform,d.country,(request.method==="GET"&&!bot&&(status===200||status===206))?1:0,isRange?1:0,
+    .bind(d.day,podcastId,episodeId,d.app,d.platform,d.country,(request.method==="GET"&&!isRange&&!bot&&status===200)?1:0,isRange?1:0,
       request.method==="HEAD"?1:0,status===200?1:0,status===206?1:0,status===304?1:0,status>=400||status===0?1:0,bot?1:0,bytes).run();
 }
