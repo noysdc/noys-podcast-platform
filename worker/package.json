@@ -9,10 +9,10 @@
     "test": "node --test"
   },
   "dependencies": {
-    "yaml": "^2.8.1",
-    "fast-xml-parser": "^5.3.4"
+    "yaml": "2.8.1",
+    "fast-xml-parser": "5.3.4"
   },
   "devDependencies": {
-    "wrangler": "^4.45.0"
+    "wrangler": "4.45.0"
   }
 }
