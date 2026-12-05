@@ -74,6 +74,7 @@ curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
 در تنظیمات مخزن GitHub:
 
 - Repository Variable با نام `D1_DATABASE_NAME` و مقدار نام پایگاه داده بسازید.
+- یک جفت‌کلید age بسازید و مقدار عمومی آن را در Repository Variable با نام `BACKUP_AGE_RECIPIENT` قرار دهید. کلید خصوصی باید آفلاین و امن بماند و هرگز در GitHub بارگذاری نشود.
 - Secret با نام `CLOUDFLARE_API_TOKEN` و مجوزهای لازم برای خواندن و خروجی گرفتن از D1 بسازید.
 - Secret با نام `CLOUDFLARE_ACCOUNT_ID` را ثبت کنید.
 
