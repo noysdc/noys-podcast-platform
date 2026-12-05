@@ -62,8 +62,8 @@ After configuring `show.json` and the Worker secrets, open **Actions** and manua
 4. Register the webhook at your Worker URL:
 
 ```bash
-curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
-  -H "Content-Type: application/json" \\
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+  -H "Content-Type: application/json" \
   -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR_WEBHOOK_SECRET","allowed_updates":["message","callback_query"]}'
 ```
 
