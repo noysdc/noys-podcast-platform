@@ -224,7 +224,7 @@ export async function ingestExternalRss(db, rawUrl) {
 async function authorized(request, env) {
   const expected = env.EXTERNAL_ADMIN_TOKEN || "";
   const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!expected) return false;
+  if (new TextEncoder().encode(expected).byteLength < 32) return false;
   const encoder = new TextEncoder();
   const expectedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(expected)));
   const suppliedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(supplied)));
@@ -242,8 +242,14 @@ export async function handleExternalPodcastAdmin(request, env) {
     return new Response(JSON.stringify({ podcasts: result.results || [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 4096) return new Response(JSON.stringify({ error: "Request body too large" }), { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   let body;
-  try { body = await request.json(); } catch { return new Response(JSON.stringify({ error: "Invalid JSON body" }), { status: 400, headers: { "content-type": "application/json" } }); }
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 4096) return new Response(JSON.stringify({ error: "Request body too large" }), { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    body = JSON.parse(raw);
+  } catch { return new Response(JSON.stringify({ error: "Invalid JSON body" }), { status: 400, headers: { "content-type": "application/json" } }); }
   if (typeof body?.rss_url !== "string" || body.rss_url.length > 2048) return new Response(JSON.stringify({ error: "rss_url is required" }), { status: 400, headers: { "content-type": "application/json" } });
   try {
     const result = await ingestExternalRss(env.DB, body.rss_url);
