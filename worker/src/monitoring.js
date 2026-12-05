@@ -1,6 +1,7 @@
 import { getPodcastConfig } from "./github.js";
 import { loadEpisodes } from "./episodes.js";
 import { serveAudio } from "./audio.js";
+import { isPublicOriginConfigured } from "./config.js";
 
 async function record(env, podcastId, type, target, status, details) {
   await env.DB.prepare(`INSERT INTO system_checks(podcast_id,check_type,target,status,details)
@@ -22,8 +23,8 @@ export async function runScheduledChecks(env) {
     return { ok: false, reason: "database_check_failed" };
   }
 
-  if (!origin || origin.includes("REPLACE-WITH")) {
-    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", "PUBLIC_ORIGIN is not configured.");
+  if (!isPublicOriginConfigured(env.PUBLIC_ORIGIN)) {
+    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", "PUBLIC_ORIGIN is not configured or still contains a placeholder.");
     return { ok: false, reason: "public_origin_missing" };
   }
 
