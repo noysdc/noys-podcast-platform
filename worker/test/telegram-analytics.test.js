@@ -24,7 +24,7 @@ test("analytics query is scoped to the requested podcast and date range", async 
           return {
             async first() {
               calls.push({ sql, values, method: "first" });
-              if (sql.includes("FROM podcasts")) return { podcast_id: "Podcast Platform-id", title: "Podcast Platform" };
+              if (sql.includes("FROM podcasts")) return { podcast_id: "sample-id", title: "Podcast Platform" };
               if (sql.includes("FROM daily_episode_stats")) return {
                 requests: 12, valid_requests: 10, range_requests: 4, head_requests: 1,
                 errors: 1, bots: 2, bytes: 2048
@@ -43,9 +43,9 @@ test("analytics query is scoped to the requested podcast and date range", async 
       };
     }
   };
-  const report = await loadAnalytics({ DB, ANALYTICS_TIME_ZONE: "UTC" }, "Podcast Platform", 7, new Date("2026-12-05T10:00:00Z"));
+  const report = await loadAnalytics({ DB, ANALYTICS_TIME_ZONE: "UTC" }, "sample", 7, new Date("2026-12-05T10:00:00Z"));
   assert.equal(report.found, true);
-  assert.equal(report.podcast.podcast_id, "Podcast Platform-id");
+  assert.equal(report.podcast.podcast_id, "sample-id");
   assert.equal(report.audio.valid_requests, 10);
   assert.equal(report.feed.requests, 8);
   assert.equal(report.apps[0].app_key, "castbox");
@@ -54,7 +54,7 @@ test("analytics query is scoped to the requested podcast and date range", async 
   assert.equal(report.episodes[0].episode_id, "ep-01");
   assert.equal(calls.length, 7);
   for (const call of calls.slice(1)) {
-    assert.deepEqual(call.values, ["Podcast Platform-id", "2026-11-29", "2026-12-05"]);
+    assert.deepEqual(call.values, ["sample-id", "2026-11-29", "2026-12-05"]);
   }
 });
 
