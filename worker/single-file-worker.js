@@ -24,30 +24,49 @@ function validatePodcastSlug(slug) {
   if (!slugPattern.test(String(slug || ""))) throw new Error("Invalid podcast slug.");
   return slug;
 }
+async function rawText(env, path) {
+  const branch = env.GITHUB_BRANCH || "main";
+  const url = `https://raw.githubusercontent.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const response = await fetch(url, { headers: { "User-Agent": "Podcast-Platform-Worker" } });
+  if (response.ok) return response.text();
+  if (!env.GITHUB_TOKEN) throw new Error(`GitHub raw file unavailable (HTTP ${response.status}): ${path}`);
+  return null;
+}
+async function repositoryFileJson(env, path) {
+  const raw = await rawText(env, path);
+  if (raw !== null) return JSON.parse(raw);
+  const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
+  const item = await githubJson(url, env);
+  return JSON.parse(decodeContent(item.content));
+}
 async function getPodcastConfig(env, slug) {
   validatePodcastSlug(slug);
   const root2 = env.PODCASTS_PATH || "podcasts";
-  const path = `${root2}/${slug}/show.json`;
-  const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
-  const item = await githubJson(url, env);
-  const show = JSON.parse(decodeContent(item.content));
+  const show = await repositoryFileJson(env, `${root2}/${slug}/show.json`);
   if (show.slug !== slug || !show.podcast_id) throw new Error(`Podcast config identity mismatch for ${slug}`);
   return show;
 }
 async function getPodcastEpisodes(env, slug) {
   validatePodcastSlug(slug);
   const root2 = env.PODCASTS_PATH || "podcasts";
-  const path = `${root2}/${slug}/episodes`;
-  const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
-  const items = await githubJson(url, env);
-  if (!Array.isArray(items)) throw new Error(`Episode directory missing for podcast ${slug}`);
-  const markdownFiles = items.filter(
-    (x) => x.type === "file" && x.name.toLowerCase().endsWith(".md") && x.name.toLowerCase() !== "readme.md" && !x.name.startsWith("_")
-  );
-  return Promise.all(markdownFiles.map(async (item) => {
-    const file = await githubJson(item.url, env);
-    return decodeContent(file.content);
-  }));
+  const indexPath = `${root2}/${slug}/episodes.json`;
+  try {
+    const index = await repositoryFileJson(env, indexPath);
+    if (index?.version !== 1 || index.podcast_slug !== slug || !Array.isArray(index.episodes)) {
+      throw new Error(`Invalid generated episode index for podcast ${slug}`);
+    }
+    return index.episodes;
+  } catch (error) {
+    if (!/404|Not Found|raw file unavailable/i.test(String(error.message))) throw error;
+    const directory = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${root2}/${slug}/episodes?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
+    const items = await githubJson(directory, env);
+    if (!Array.isArray(items)) throw new Error(`Episode directory missing for podcast ${slug}`);
+    const markdownFiles = items.filter((x) => x.type === "file" && x.name.toLowerCase().endsWith(".md") && x.name.toLowerCase() !== "readme.md" && !x.name.startsWith("_"));
+    return Promise.all(markdownFiles.map(async (item) => {
+      const file = await githubJson(item.url, env);
+      return { file: item.name, source: decodeContent(file.content) };
+    }));
+  }
 }
 async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null) {
   const match = /^release:([^/]+)\/(.+)$/.exec(storageKey || "");
