@@ -5,7 +5,7 @@ import { serveAudio } from "./audio.js";
 import { handleExternalPodcastAdmin } from "./external.js";
 import { handleTelegramWebhook } from "./telegram.js";
 import { resolveRedirect } from "./redirects.js";
-import { runScheduledChecks } from "./monitoring.js";
+import { runScheduledChecks, runScheduledAnalyticsReport } from "./monitoring.js";
 import { isPublicOriginConfigured } from "./config.js";
 const json=(data,status=200)=>new Response(JSON.stringify(data,null,2),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const origin=env=>(env.PUBLIC_ORIGIN||"").replace(/\/$/,"");
