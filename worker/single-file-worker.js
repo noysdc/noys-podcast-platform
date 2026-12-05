@@ -59,6 +59,16 @@ async function getPodcastConfig(env, slug) {
   }
   return show;
 }
+async function getPodcastFeed(env, slug) {
+  validatePodcastSlug(slug);
+  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is required for authenticated GitHub reads.");
+  const root2 = env.PODCASTS_PATH || "podcasts";
+  const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${root2}/${slug}/feed.xml?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
+  const response = await githubResponse(url, env, { Accept: "application/vnd.github.raw+json" });
+  const content = await response.text();
+  if (!/^\s*<\?xml|^\s*<rss\b/i.test(content)) throw new Error(`Generated RSS feed is invalid for podcast ${slug}`);
+  return { content, etag: response.headers.get("etag") || null };
+}
 async function getPodcastEpisodes(env, slug) {
   validatePodcastSlug(slug);
   const root2 = env.PODCASTS_PATH || "podcasts";
@@ -6533,39 +6543,12 @@ async function loadEpisodes(env, show) {
   }
   return valid.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
 }
-async function syncPodcastRegistry(db, show, episodes) {
+async function ensurePodcastRegistered(db, show) {
   if (!db) return;
-  const source = JSON.stringify({
-    podcast_id: show.podcast_id,
-    slug: show.slug,
-    title: show.title,
-    status: show.status || "active",
-    episodes: episodes.map((ep) => [ep.episode_id, ep.guid, ep.status, ep.published_at])
-  });
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
-  const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  const existing = await db.prepare("SELECT metadata_hash FROM podcasts WHERE podcast_id=?").bind(show.podcast_id).first();
-  if (existing?.metadata_hash === hash) return;
-  const statements = [db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status,metadata_hash) VALUES (?,?,?,?,?)
-    ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status,
-    metadata_hash=excluded.metadata_hash,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, show.slug, show.title, show.status || "active", hash)];
-  const records = episodes.map((ep) => ({
-    episode_id: ep.episode_id,
-    guid: ep.guid,
-    status: ep.status,
-    published_at: ep.published_at
-  }));
-  for (let offset = 0; offset < records.length; offset += 1e3) {
-    const chunk = records.slice(offset, offset + 1e3);
-    statements.push(db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
-      SELECT ?,json_extract(value,'$.episode_id'),json_extract(value,'$.guid'),
-        json_extract(value,'$.status'),json_extract(value,'$.published_at')
-      FROM json_each(?) WHERE true
-      ON CONFLICT(podcast_id,episode_id) DO UPDATE SET
-        status=excluded.status,published_at=excluded.published_at,
-        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, JSON.stringify(chunk)));
-  }
-  await db.batch(statements);
+  const existing = await db.prepare("SELECT 1 AS found FROM podcasts WHERE podcast_id=?").bind(show.podcast_id).first();
+  if (existing) return;
+  await db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status) VALUES (?,?,?,?)
+    ON CONFLICT(podcast_id) DO NOTHING`).bind(show.podcast_id, show.slug, show.title, show.status || "active").run();
 }
 async function ensurePodcastEpisodeRegistered(db, show, ep) {
   if (!db) return;
@@ -6577,63 +6560,6 @@ async function ensurePodcastEpisodeRegistered(db, show, ep) {
     db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
       VALUES (?,?,?,?,?) ON CONFLICT(podcast_id,episode_id) DO NOTHING`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at)
   ]);
-}
-
-// src/rss.js
-var esc = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-var cdata = (value) => `<![CDATA[${String(value ?? "").replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
-var duration = (seconds) => {
-  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
-  return [h, m, s].map((n, i) => i === 0 ? String(n) : String(n).padStart(2, "0")).join(":");
-};
-function buildRss(show, episodes, origin2) {
-  const base = origin2.replace(/\/$/, "");
-  const categories = (show.category || []).map((c) => `<itunes:category text="${esc(c.name)}">${c.subcategory ? `<itunes:category text="${esc(c.subcategory)}"/>` : ""}</itunes:category>`).join("");
-  const items = episodes.map((ep) => {
-    const enclosure = `${base}${ep.audio.path}`;
-    const image = ep.image || show.image_url;
-    const people = (ep.people || []).map((p) => `<podcast:person role="${esc(p.role || "host")}"${p.href ? ` href="${esc(p.href)}"` : ""}${p.image ? ` img="${esc(p.image)}"` : ""}>${esc(p.name)}</podcast:person>`).join("");
-    const chapters = ep.chapters?.url ? `<podcast:chapters url="${esc(ep.chapters.url)}" type="${esc(ep.chapters.mime_type || "application/json+chapters")}"/>` : "";
-    const transcript = ep.transcript?.url ? `<podcast:transcript url="${esc(ep.transcript.url)}" type="${esc(ep.transcript.mime_type || "text/vtt")}" language="${esc(ep.transcript.language || "fa")}"/>` : "";
-    return `<item>
-      <title>${esc(ep.title)}</title>
-      ${ep.subtitle ? `<itunes:subtitle>${esc(ep.subtitle)}</itunes:subtitle>` : ""}
-      <guid isPermaLink="false">${esc(ep.guid)}</guid>
-      <link>${base}/${encodeURIComponent(show.slug)}/e/${encodeURIComponent(ep.episode_id)}</link>
-      <description>${cdata(ep.description)}</description>
-      <pubDate>${new Date(ep.published_at).toUTCString()}</pubDate>
-      <enclosure url="${esc(enclosure)}" length="${ep.audio.length_bytes}" type="${esc(ep.audio.mime_type || "audio/mpeg")}"/>
-      <itunes:duration>${duration(ep.duration_seconds)}</itunes:duration>
-      <itunes:explicit>${ep.explicit ? "true" : "false"}</itunes:explicit>
-      ${image ? `<itunes:image href="${esc(image)}"/>` : ""}
-      ${Number.isInteger(ep.episode_number) ? `<itunes:episode>${ep.episode_number}</itunes:episode>` : ""}
-      ${Number.isInteger(ep.season_number) ? `<itunes:season>${ep.season_number}</itunes:season>` : ""}
-      <itunes:episodeType>${esc(ep.episode_type || "full")}</itunes:episodeType>
-      ${ep.tags?.length ? `<itunes:keywords>${esc(ep.tags.join(","))}</itunes:keywords>` : ""}
-      ${people}${chapters}${transcript}
-    </item>`;
-  }).join("\n");
-  const owner = show.owner_email ? `<itunes:owner><itunes:name>${esc(show.owner_name || show.author)}</itunes:name><itunes:email>${esc(show.owner_email)}</itunes:email></itunes:owner>` : "";
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:atom="http://www.w3.org/2005/Atom">
-<channel>
-<title>${esc(show.title)}</title>
-<link>${esc(show.website_url)}</link>
-<language>${esc(show.language || "fa-IR")}</language>
-<description>${cdata(show.description)}</description>
-<itunes:author>${esc(show.author || show.title)}</itunes:author>
-<itunes:subtitle>${esc(show.subtitle || "")}</itunes:subtitle>
-${show.keywords?.length ? `<itunes:keywords>${esc(show.keywords.join(","))}</itunes:keywords>` : ""}
-<itunes:summary>${cdata(show.description)}</itunes:summary>
-<itunes:type>${esc(show.itunes_type || "episodic")}</itunes:type>
-<itunes:explicit>${show.explicit ? "true" : "false"}</itunes:explicit>
-${owner}
-${categories}
-${show.image_url ? `<itunes:image href="${esc(show.image_url)}"/>` : ""}
-<atom:link href="${esc(show.feed_url || `${base}/${encodeURIComponent(show.slug)}/feed.xml`)}" rel="self" type="application/rss+xml"/>
-${items}
-</channel>
-</rss>`;
 }
 
 // src/analytics.js
@@ -11283,36 +11209,17 @@ async function githubWrite(env, path, content, message, sha = null, refreshIndex
   if (!response.ok) throw new Error(`GitHub write failed (${response.status}). Check the write token permissions.`);
   const result = await response.json();
   const match = refreshIndex && path.match(/^podcasts\/([a-z0-9][a-z0-9-]{0,79})\/episodes\/[^/]+\.md$/);
-  if (match) await refreshEpisodeIndex(env, match[1]);
+  if (match) await dispatchEpisodeIndexBuild(env);
   return result;
 }
-async function refreshEpisodeIndex(env, slug) {
-  const directoryPath = `${root(env)}/${slug}/episodes`;
-  const items = await githubGet(env, directoryPath);
-  if (!Array.isArray(items)) throw new Error("Episode directory is unavailable while rebuilding its index.");
-  const files = items.filter((item) => item.type === "file" && item.name.toLowerCase().endsWith(".md") && item.name.toLowerCase() !== "readme.md" && !item.name.startsWith("_"));
-  const episodes = [];
-  for (const item of files) {
-    try {
-      const file = await githubGet(env, item.path);
-      const { metadata } = parseDocument2(file.content);
-      if (metadata.audio?.storage_key && !metadata.audio.browser_download_url) {
-        const release = /^release:([^/]+)\/(.+)$/.exec(metadata.audio.storage_key);
-        if (release) metadata.audio.browser_download_url = `https://github.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/download/${encodeURIComponent(release[1])}/${encodeURIComponent(release[2])}`;
-      }
-      episodes.push({ file: item.name, metadata });
-    } catch (error) {
-      console.warn("Skipping invalid episode while rebuilding index", item.name, String(error.message || error));
-    }
-  }
-  episodes.sort((a, b) => String(b.metadata.published_at || "").localeCompare(String(a.metadata.published_at || "")));
-  const indexPath = `${root(env)}/${slug}/episodes.json`;
-  let sha = null;
-  try {
-    sha = (await githubGet(env, indexPath)).sha;
-  } catch {
-  }
-  await githubWrite(env, indexPath, JSON.stringify({ version: 1, podcast_slug: slug, episodes }, null, 2) + "\n", "Telegram: rebuild episode index", sha, false);
+async function dispatchEpisodeIndexBuild(env) {
+  const url = `${API2}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/build-episode-index.yml/dispatches`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { ...apiHeaders(env, true), "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: env.GITHUB_BRANCH || "main" })
+  });
+  if (response.status !== 204) throw new Error(`Could not start episode index workflow (HTTP ${response.status}). GITHUB_WRITE_TOKEN needs Actions: write permission.`);
 }
 function parseDocument2(source) {
   if (!source.startsWith("---\n")) throw new Error("\u0633\u0627\u062E\u062A\u0627\u0631 \u0641\u0627\u06CC\u0644 Markdown \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.");
@@ -11714,7 +11621,7 @@ async function importIncomingBatch(env, chatId, rawUrl, offset = 0) {
       else throw error;
     }
   }
-  if (created > 0) await refreshEpisodeIndex(env, show.slug);
+  if (created > 0) await dispatchEpisodeIndexBuild(env);
   const nextOffset = offset + batch.length;
   const more = nextOffset < feed.episodes.length;
   if (more) await saveSession(env, chatId, "incoming_import_next", { url: finalUrl, offset: nextOffset });
@@ -12028,7 +11935,7 @@ async function record(env, podcastId, type, target, status, details) {
 async function runScheduledChecks(env) {
   if (!env.DB) return { ok: false, reason: "database_binding_missing" };
   const slug = env.PRIMARY_PODCAST_SLUG || "sample";
-  const origin2 = String(env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
+  const origin = String(env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
   let podcastId = null;
   try {
     await env.DB.prepare("SELECT 1 AS ok").first();
@@ -12044,7 +11951,7 @@ async function runScheduledChecks(env) {
     return { ok: false, reason: "public_origin_missing" };
   }
   try {
-    const response = await fetch(`${origin2}/${slug}/feed.xml`, {
+    const response = await fetch(`${origin}/${slug}/feed.xml`, {
       headers: { "User-Agent": "Podcast Platform-Health-Check/1.0", Accept: "application/rss+xml" },
       signal: AbortSignal.timeout(15e3)
     });
@@ -12054,7 +11961,7 @@ async function runScheduledChecks(env) {
       env,
       podcastId,
       "rss",
-      `${origin2}/${slug}/feed.xml`,
+      `${origin}/${slug}/feed.xml`,
       valid ? "ok" : "error",
       valid ? `HTTP ${response.status}; feed document detected.` : `Feed check failed with HTTP ${response.status}.`
     );
@@ -12063,7 +11970,7 @@ async function runScheduledChecks(env) {
       podcastId = registered?.podcast_id || null;
     }
   } catch (error) {
-    await record(env, podcastId, "rss", `${origin2}/${slug}/feed.xml`, "error", error.message);
+    await record(env, podcastId, "rss", `${origin}/${slug}/feed.xml`, "error", error.message);
   }
   try {
     const show = await getPodcastConfig(env, slug);
@@ -12072,7 +11979,7 @@ async function runScheduledChecks(env) {
     if (!episode) {
       await record(env, podcastId, "audio", "latest published episode", "warning", "No published episode is available for an audio-origin check.");
     } else {
-      const request = new Request(new URL(episode.audio.path, origin2), {
+      const request = new Request(new URL(episode.audio.path, origin), {
         method: "HEAD",
         headers: { "User-Agent": "Podcast Platform-Health-Check/1.0" }
       });
@@ -12095,12 +12002,31 @@ async function runScheduledChecks(env) {
 
 // src/index.js
 var json2 = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
-var origin = (env) => (env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
 var primary = (env) => env.PRIMARY_PODCAST_SLUG || "sample";
 var isolatePodcastCache = /* @__PURE__ */ new Map();
+var isolateShowCache = /* @__PURE__ */ new Map();
+var isolateFeedCache = /* @__PURE__ */ new Map();
 var CACHE_TTL_MS = 6e4;
-async function podcastContext(env, slug) {
+async function podcastShow(env, slug) {
   validatePodcastSlug(slug);
+  const now = Date.now();
+  const cached = isolateShowCache.get(slug);
+  if (cached && cached.expiresAt > now) return cached.value;
+  const show = await getPodcastConfig(env, slug);
+  if (["archived", "paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
+  if (show.status && !["active", "paused", "archived"].includes(show.status)) throw new Error("Invalid podcast status.");
+  isolateShowCache.set(slug, { value: show, expiresAt: now + CACHE_TTL_MS });
+  return show;
+}
+async function podcastFeed(env, slug) {
+  const now = Date.now();
+  const cached = isolateFeedCache.get(slug);
+  if (cached && cached.expiresAt > now) return cached.value;
+  const value = await getPodcastFeed(env, slug);
+  isolateFeedCache.set(slug, { value, expiresAt: now + CACHE_TTL_MS });
+  return value;
+}
+async function podcastContext(env, slug) {
   const now = Date.now();
   const local = isolatePodcastCache.get(slug);
   if (local && local.expiresAt > now) return local.value;
@@ -12114,9 +12040,7 @@ async function podcastContext(env, slug) {
       return value2;
     }
   }
-  const show = await getPodcastConfig(env, slug);
-  if (["archived", "paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
-  if (show.status && !["active", "paused", "archived"].includes(show.status)) throw new Error("Invalid podcast status.");
+  const show = await podcastShow(env, slug);
   const episodes = await loadEpisodes(env, show);
   const value = { show, episodes };
   isolatePodcastCache.set(slug, { value, expiresAt: now + CACHE_TTL_MS });
@@ -12175,46 +12099,47 @@ var index_default = { async fetch(request, env) {
     const route = routeFor(url.pathname, env);
     if (route?.type === "root") return json2({ name: "Podcast Platform", architecture: "multi-podcast", primaryPodcast: primary(env), routes: ["/{podcast-slug}/feed.xml", "/{podcast-slug}/audio/{episode-id}", "/{podcast-slug}/e/{episode-id}", "/{podcast-slug}/chapters/{episode-id}.json", "/feed.xml (primary alias)", "/health"] });
     if (!route) return new Response("Not Found", { status: 404 });
-    const { show, episodes } = await podcastContext(env, route.slug);
     if (route.type === "feed" && ["GET", "HEAD"].includes(request.method)) {
-      const rss = buildRss(show, episodes, origin(env) || url.origin);
-      const bytes = new TextEncoder().encode(rss);
-      const digest = await crypto.subtle.digest("SHA-256", bytes);
-      const etag = '"' + [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") + '"';
-      const baseHeaders = {
+      const show2 = await podcastShow(env, route.slug);
+      const { content: rss, etag: sourceEtag } = await podcastFeed(env, route.slug);
+      const digest = sourceEtag || '"' + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rss)))].map((byte) => byte.toString(16).padStart(2, "0")).join("") + '"';
+      const etag = digest.startsWith('"') || digest.startsWith("W/") ? digest : '"' + digest + '"';
+      const bytesLength = new TextEncoder().encode(rss).byteLength;
+      const headers2 = {
         "content-type": "application/rss+xml; charset=utf-8",
-        "content-length": String(bytes.byteLength),
+        "content-length": String(bytesLength),
         "cache-control": "public, max-age=300",
         "access-control-allow-origin": "*",
         "etag": etag
       };
+      if (request.method === "GET") {
+        try {
+          await ensurePodcastRegistered(env.DB, show2);
+        } catch (e) {
+          console.error("Podcast registration failed", e);
+        }
+      }
       const validators = (request.headers.get("if-none-match") || "").split(",").map((value) => value.trim());
       if (request.method === "GET" && (validators.includes("*") || validators.includes(etag))) {
-        const response2 = new Response(null, { status: 304, headers: baseHeaders });
+        const response2 = new Response(null, { status: 304, headers: headers2 });
         try {
-          await recordFeedRequest(env, request, show.podcast_id, response2, classifyAgent(request.headers.get("user-agent") || ""));
+          await recordFeedRequest(env, request, show2.podcast_id, response2, classifyAgent(request.headers.get("user-agent") || ""));
         } catch (e) {
           console.error("RSS analytics write failed", e);
         }
         return response2;
       }
+      const response = new Response(request.method === "HEAD" ? null : rss, { headers: headers2 });
       if (request.method === "GET") {
         try {
-          await syncPodcastRegistry(env.DB, show, episodes);
-        } catch (e) {
-          console.error("Podcast registry sync failed", e);
-        }
-      }
-      const response = new Response(request.method === "HEAD" ? null : rss, { headers: baseHeaders });
-      if (request.method === "GET") {
-        try {
-          await recordFeedRequest(env, request, show.podcast_id, response, classifyAgent(request.headers.get("user-agent") || ""));
+          await recordFeedRequest(env, request, show2.podcast_id, response, classifyAgent(request.headers.get("user-agent") || ""));
         } catch (e) {
           console.error("RSS analytics write failed", e);
         }
       }
       return response;
     }
+    const { show, episodes } = await podcastContext(env, route.slug);
     if (route.type === "chapters" && request.method === "GET") {
       const ep = episodes.find((x) => x.episode_id === route.episodeId);
       const items = ep?.chapters?.items;
