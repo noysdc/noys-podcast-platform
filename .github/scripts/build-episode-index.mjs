@@ -1,6 +1,8 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "yaml";
+import { validateEpisodeMetadata } from "../../worker/src/episodes.js";
+import { buildRss } from "../../worker/src/rss.js";
 
 const root = "podcasts";
 const entries = await readdir(root, { withFileTypes: true });
@@ -10,8 +12,9 @@ for (const entry of entries) {
   if (!entry.isDirectory() || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(entry.name)) continue;
   const podcastDir = path.join(root, entry.name);
   const episodeDir = path.join(podcastDir, "episodes");
+  let show;
   try {
-    await readFile(path.join(podcastDir, "show.json"), "utf8");
+    show = JSON.parse(await readFile(path.join(podcastDir, "show.json"), "utf8"));
   } catch {
     continue;
   }
@@ -66,6 +69,31 @@ for (const entry of entries) {
     written++;
   } else {
     console.log(`Unchanged ${target}: ${episodes.length} episode records.`);
+  }
+
+  const publicEpisodes = [];
+  for (const record of episodes) {
+    try {
+      const normalized = validateEpisodeMetadata(record.metadata, show, Date.now());
+      if (normalized) publicEpisodes.push(normalized);
+    } catch (error) {
+      console.warn(`Excluding invalid episode from RSS ${record.file}: ${error.message}`);
+    }
+  }
+  try {
+    const feed = buildRss(show, publicEpisodes, new URL(show.feed_url).origin);
+    const feedPath = path.join(podcastDir, "feed.xml");
+    let previousFeed = "";
+    try { previousFeed = await readFile(feedPath, "utf8"); } catch {}
+    if (previousFeed !== feed) {
+      await writeFile(feedPath, feed, "utf8");
+      console.log(`Updated ${feedPath}: ${publicEpisodes.length} published episodes.`);
+      written++;
+    } else {
+      console.log(`Unchanged ${feedPath}: ${publicEpisodes.length} published episodes.`);
+    }
+  } catch (error) {
+    console.warn(`Could not build RSS for ${entry.name}: ${error.message}`);
   }
 }
 
