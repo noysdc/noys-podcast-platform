@@ -19,18 +19,8 @@ export function validatePodcastSlug(slug) {
   if (!slugPattern.test(String(slug || ""))) throw new Error("Invalid podcast slug.");
   return slug;
 }
-async function rawText(env, path) {
-  const branch = env.GITHUB_BRANCH || "main";
-  const url = `https://raw.githubusercontent.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/${branch}/${path.split("/").map(encodeURIComponent).join("/")}`;
-  const response = await fetch(url, { headers: { "User-Agent": "Podcast-Platform-Worker" } });
-  if (response.ok) return response.text();
-  if (!env.GITHUB_TOKEN) throw new Error(`GitHub raw file unavailable (HTTP ${response.status}): ${path}`);
-  return null;
-}
-
 async function repositoryFileJson(env, path) {
-  const raw = await rawText(env, path);
-  if (raw !== null) return JSON.parse(raw);
+  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is required for authenticated GitHub reads.");
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
   const item = await githubJson(url, env);
   return JSON.parse(decodeContent(item.content));
