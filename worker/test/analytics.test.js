@@ -45,3 +45,19 @@ test("feed analytics bind count matches SQL placeholders and podcast scope is re
   assert.equal(call.values[1], "show-b");
   assert.equal(call.values[5], 1);
 });
+
+
+test("Range requests are tracked separately and do not inflate full audio request counts", async () => {
+  const DB = fakeDb();
+  await recordAudioRequest(
+    { DB, ANALYTICS_TIME_ZONE: "UTC" },
+    { method: "GET", headers: new Headers({ range: "bytes=0-99", "user-agent": "Overcast" }), cf: { country: "US" } },
+    "show-a", "episode-001",
+    new Response("partial", { status: 206, headers: { "content-length": "100" } }),
+    classifyAgent("Overcast")
+  );
+  const call = DB.calls[0];
+  assert.equal(call.values[6], 0);
+  assert.equal(call.values[7], 1);
+  assert.equal(call.values[10], 1);
+});
