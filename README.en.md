@@ -163,7 +163,7 @@ The database name in the migration command must match your actual `database_name
 .
 ├── .github/
 │   ├── scripts/             # Workflow scripts
-│   └── workflows/           # Tests, publishing, backups, and Worker build
+│   └── workflows/           # Tests, publishing, backups, index and RSS generation, and Worker build
 ├── assets/                  # Sample artwork
 ├── docs/
 │   ├── fa/                  # Persian documentation
