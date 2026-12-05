@@ -10,8 +10,11 @@ function mockReleaseFetch(assetResponse) {
     calls.push({ url: String(url), options });
     if (String(url).includes("/releases/tags/")) {
       return Response.json({
-        assets: [{ name: "episode.mp3", size: 100, url: "https://api.github.test/assets/1" }]
+        assets: [{ name: "episode.mp3", size: 100, url: "https://api.github.com/repos/example-owner/sample-podcast-repository/releases/assets/1" }]
       });
+    }
+    if (String(url).includes("/releases/assets/")) {
+      return new Response(null, { status: 302, headers: { location: "https://objects.githubusercontent.com/test/signed-asset" } });
     }
     return assetResponse;
   };
@@ -27,8 +30,8 @@ test("audio origin forwards Range and If-Range and preserves 206", async () => {
     }));
     const response = await getReleaseAsset(env, "release:v1/episode.mp3", "bytes=0-6", "GET", '"etag-v1"');
     assert.equal(response.status, 206);
-    assert.equal(calls[1].options.headers.Range, "bytes=0-6");
-    assert.equal(calls[1].options.headers["If-Range"], '"etag-v1"');
+    assert.equal(calls[2].options.headers.Range, "bytes=0-6");
+    assert.equal(calls[2].options.headers["If-Range"], '"etag-v1"');
   } finally {
     globalThis.fetch = originalFetch;
   }
