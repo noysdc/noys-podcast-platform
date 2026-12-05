@@ -12,6 +12,9 @@ jobs:
   export:
     runs-on: ubuntu-latest
     steps:
+      - name: Initialize Git using the repository object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - name: Configure Git for SHA-256 repository
         run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
