@@ -6485,24 +6485,57 @@ function validateEpisodeMetadata(ep, show, now = Date.now()) {
 async function loadEpisodes(env, show) {
   const sources = await getPodcastEpisodes(env, show.slug);
   const now = Date.now();
-  return sources.map(parseEpisode).map((ep) => validateEpisodeMetadata(ep, show, now)).filter(Boolean).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+  const valid = [];
+  for (const source of sources) {
+    try {
+      const ep = source && typeof source === "object" && source.metadata ? source.metadata : source && typeof source === "object" && source.source ? parseEpisode(source.source) : parseEpisode(source);
+      const normalized = validateEpisodeMetadata(ep, show, now);
+      if (normalized) valid.push(normalized);
+    } catch (error) {
+      console.warn("Skipping invalid podcast episode", {
+        podcast: show.slug,
+        file: source?.file || "unknown",
+        episode_id: source?.metadata?.episode_id || "unknown",
+        reason: String(error?.message || error).slice(0, 300)
+      });
+    }
+  }
+  return valid.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
 }
 async function syncPodcastRegistry(db, show, episodes) {
   if (!db) return;
-  await db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status) VALUES (?,?,?,?)
-    ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, show.slug, show.title, show.status || "active").run();
+  const encoder = new TextEncoder();
+  const source = JSON.stringify({
+    podcast_id: show.podcast_id,
+    slug: show.slug,
+    title: show.title,
+    status: show.status || "active",
+    episodes: episodes.map((ep) => [ep.episode_id, ep.guid, ep.status, ep.published_at])
+  });
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(source));
+  const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const existing = await db.prepare("SELECT metadata_hash FROM podcasts WHERE podcast_id=?").bind(show.podcast_id).first();
+  if (existing?.metadata_hash === hash) return;
+  const statements = [db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status,metadata_hash) VALUES (?,?,?,?,?)
+    ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status,
+    metadata_hash=excluded.metadata_hash,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, show.slug, show.title, show.status || "active", hash)];
   for (const ep of episodes) {
-    await db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
+    statements.push(db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
       VALUES (?,?,?,?,?) ON CONFLICT(podcast_id,episode_id) DO UPDATE SET
-      status=excluded.status,published_at=excluded.published_at,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at).run();
+      status=excluded.status,published_at=excluded.published_at,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at));
   }
+  await db.batch(statements);
 }
 async function ensurePodcastEpisodeRegistered(db, show, ep) {
   if (!db) return;
-  await db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status) VALUES (?,?,?,?)
-    ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, show.slug, show.title, show.status || "active").run();
-  await db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
-    VALUES (?,?,?,?,?) ON CONFLICT(podcast_id,episode_id) DO UPDATE SET status=excluded.status,published_at=excluded.published_at,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at).run();
+  const existing = await db.prepare("SELECT 1 AS found FROM episodes WHERE podcast_id=? AND episode_id=?").bind(show.podcast_id, ep.episode_id).first();
+  if (existing) return;
+  await db.batch([
+    db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status) VALUES (?,?,?,?)
+      ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status`).bind(show.podcast_id, show.slug, show.title, show.status || "active"),
+    db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
+      VALUES (?,?,?,?,?) ON CONFLICT(podcast_id,episode_id) DO NOTHING`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at)
+  ]);
 }
 
 // src/rss.js
