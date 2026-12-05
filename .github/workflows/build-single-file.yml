@@ -1,0 +1,54 @@
+name: Build single-file Cloudflare Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "worker/src/**"
+      - "worker/package.json"
+      - ".github/workflows/build-single-file.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-single-file-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git for SHA-256 repository
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies and bundler
+        working-directory: worker
+        run: npm install --no-save yaml@^2.8.1 esbuild@^0.25.5
+
+      - name: Build standalone Worker
+        working-directory: worker
+        run: npx esbuild src/index.js --bundle --platform=browser --format=esm --target=es2022 --outfile=single-file-worker.js
+
+      - name: Commit standalone file
+        run: |
+          git add worker/single-file-worker.js
+          if git diff --cached --quiet; then
+            echo "Standalone Worker is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Build standalone Cloudflare Worker"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
