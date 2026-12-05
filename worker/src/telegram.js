@@ -267,7 +267,7 @@ async function sendPhoto(env, chatId, photoBytes, caption, replyMarkup) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
   const form = new FormData();
   form.set("chat_id", String(chatId));
-  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "Podcast Platform-analytics.png");
+  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample-analytics.png");
   form.set("caption", caption.slice(0, 1000));
   if (replyMarkup) form.set("reply_markup", JSON.stringify(replyMarkup));
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
@@ -321,7 +321,7 @@ function analyticsCaption(report, days, page) {
 }
 async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
   try {
-    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "Podcast Platform", days);
+    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
     if (!report.found) return send(env, chatId, "هنوز اطلاعات پادکست در پایگاه داده ثبت نشده است.", mainMenu());
     if (page === "health") {
       const checks = await env.DB.prepare("SELECT check_type,target,status,details,checked_at FROM system_checks WHERE podcast_id=? ORDER BY checked_at DESC LIMIT 6")
@@ -343,7 +343,7 @@ async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
 }
 async function showEpisodeAnalytics(env, chatId, index, days=7) {
   try {
-    const report=await loadAnalytics(env,env.PRIMARY_PODCAST_SLUG||"Podcast Platform",days);
+    const report=await loadAnalytics(env,env.PRIMARY_PODCAST_SLUG||"sample",days);
     const episode=report.episodes?.[index];
     if(!episode) return send(env,chatId,"این اپیزود در فهرست فعلی پیدا نشد.",analyticsKeyboard(days,"episodes",report.episodes||[]));
     const daily=await env.DB.prepare(`SELECT stat_date,COALESCE(SUM(valid_request_count),0) AS requests
@@ -362,7 +362,7 @@ async function showEpisodeAnalytics(env, chatId, index, days=7) {
 }
 
 async function loadPrimaryShow(env) {
-  const slug = env.PRIMARY_PODCAST_SLUG || "Podcast Platform";
+  const slug = env.PRIMARY_PODCAST_SLUG || "sample";
   const file = await githubGet(env, `${ROOT}/${slug}/show.json`);
   const show = JSON.parse(file.content);
   if (!show.podcast_id || show.slug !== slug) throw new Error("پیکربندی پادکست معتبر نیست.");
@@ -395,7 +395,7 @@ async function showRedirectMenu(env, chatId) {
 }
 async function startRedirect(env, chatId) {
   const show = await loadPrimaryShow(env);
-  const paths = feedRedirectPaths(show.slug, env.PRIMARY_PODCAST_SLUG || "Podcast Platform");
+  const paths = feedRedirectPaths(show.slug, env.PRIMARY_PODCAST_SLUG || "sample");
   await saveSession(env, chatId, "redirect_destination", { slug: show.slug, podcast_id: show.podcast_id, title: show.title, source_paths: paths });
   return send(env, chatId, `انتقال فید پادکست: ${show.title}\nمبدأها:\n${paths.join("\n")}\n\nآدرس کامل RSS هاست مقصد را بفرست. فقط HTTPS عمومی پذیرفته می‌شود. قبل از فعال‌سازی، مقصد بررسی و جزئیات دوباره نمایش داده می‌شود.\n\nبرای لغو: /cancel`);
 }
@@ -506,7 +506,7 @@ async function startIncomingImport(env, chatId) {
 }
 
 async function showEpisodes(env, chatId) {
-  const files = await listEpisodeFiles(env, env.PRIMARY_PODCAST_SLUG || "Podcast Platform");
+  const files = await listEpisodeFiles(env, env.PRIMARY_PODCAST_SLUG || "sample");
   if (!files.length) return send(env, chatId, "هنوز اپیزودی ثبت نشده است.", mainMenu());
   const rows = [];
   for (const file of files.slice(0, 20)) {
@@ -621,7 +621,7 @@ async function handleText(env, chatId, textValue) {
       people: [], image: "", transcript: { url: "", mime_type: "text/vtt", language: "fa" },
       chapters: { items: [] }, internal_notes: ""
     };
-    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "Podcast Platform"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
+    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
     const content = renderDocument(metadata, "\n\n## متن اپیزود\n\n");
     try {
       await githubWrite(env, path, content, "Telegram: create draft episode");
