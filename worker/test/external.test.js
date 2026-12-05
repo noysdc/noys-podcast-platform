@@ -47,3 +47,46 @@ test("RSS URL validation requires public HTTPS hostnames", () => {
 test("unsupported XML documents are rejected", () => {
   assert.throws(() => parseFeed("<html><title>Not a feed</title></html>"), /RSS_FORMAT_UNSUPPORTED/);
 });
+
+
+test("RSS parser does not impose an episode-count ceiling", () => {
+  const items = Array.from({ length: 5005 }, (_, index) =>
+    `<item><title>Episode ${index}</title><guid>urn:episode:${index}</guid><pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate><enclosure url="https://cdn.example/${index}.mp3" type="audio/mpeg"/></item>`
+  ).join("");
+  const feed = parseFeed(`<rss version="2.0"><channel><title>Large feed</title><description>Test</description>${items}</channel></rss>`);
+  assert.equal(feed.episodes.length, 5005);
+});
+
+test("external RSS import writes episode rows through a small number of D1 batch statements", async () => {
+  const originalFetch = globalThis.fetch;
+  const xml = `<rss version="2.0"><channel><title>Batch Show</title><description>Test</description>${Array.from({ length: 251 }, (_, index) =>
+    `<item><title>Episode ${index}</title><guid>urn:batch:${index}</guid><enclosure url="https://cdn.example/${index}.mp3" type="audio/mpeg"/></item>`
+  ).join("")}</channel></rss>`;
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            sql, values,
+            async run() { calls.push({ type: "run", sql, values }); },
+            async first() { return { external_podcast_id: "external-show-id" }; }
+          };
+        }
+      };
+    },
+    async batch(statements) { calls.push({ type: "batch", statements }); }
+  };
+  try {
+    globalThis.fetch = async () => new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+    const { ingestExternalRss } = await import("../src/external.js");
+    const result = await ingestExternalRss(db, "https://feeds.example.org/show.xml");
+    assert.equal(result.episodes_saved, 251);
+    const batch = calls.find(call => call.type === "batch");
+    assert.ok(batch);
+    assert.equal(batch.statements.length, 4);
+    assert.match(batch.statements[0].sql, /json_each/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
