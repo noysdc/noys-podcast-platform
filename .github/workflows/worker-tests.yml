@@ -32,9 +32,6 @@ jobs:
         run: git config --global init.defaultObjectFormat sha256
         working-directory: .
 
-      - name: Configure Git for SHA-256 repository
-        run: git config --global init.defaultObjectFormat sha256
-        working-directory: .
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
@@ -48,7 +45,7 @@ jobs:
         working-directory: .
       - run: npm install
       - name: Apply all D1 migrations to a clean local database
-        run: npx wrangler d1 migrations apply podcast-platform-db --local --persist-to .wrangler/ci-state --force
+        run: npx wrangler d1 migrations apply podcast-platform-db --local --persist-to .wrangler/ci-state
       - name: Verify migrated D1 schema
         run: npx wrangler d1 execute podcast-platform-db --local --persist-to .wrangler/ci-state --command 'SELECT name FROM sqlite_master WHERE type = "table" ORDER BY name;'
       - run: npm test
