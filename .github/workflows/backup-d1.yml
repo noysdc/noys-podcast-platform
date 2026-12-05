@@ -1,5 +1,7 @@
 name: Backup D1 database
 
+# Uses the exact Wrangler version pinned by worker/package-lock.json.
+
 on:
   workflow_dispatch:
   schedule:
