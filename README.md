@@ -38,8 +38,9 @@ An open-source podcast hosting platform built on GitHub and Cloudflare. Deploy i
 ├── migrations/              # D1 database migrations
 ├── podcasts/
 │   └── sample/
-│       ├── show.json        # Sample podcast metadata
-│       └── episodes/        # Episode Markdown files
+│       ├── show.json        # Podcast metadata
+│       ├── episodes.json    # Generated episode index
+│       └── episodes/        # Episode Markdown source files
 └── worker/
     ├── src/                 # Cloudflare Worker source
     ├── test/                # Automated tests
