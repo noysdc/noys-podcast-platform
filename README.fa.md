@@ -2,6 +2,10 @@
 
 [English](README.en.md) · [صفحهٔ اصلی پروژه](README.md)
 
+**وب‌سایت سازنده:** https://noysdc.ir  
+**پادکست در Castbox:** https://castbox.fm/ch/7361321
+
+
 # معرفی پروژه
 
 این مخزن کد یک پلتفرم میزبانی پادکست را در اختیار شما قرار می‌دهد. به‌جای اینکه برای هر پادکست به یک سرویس میزبانی بسته وابسته باشید، می‌توانید کد را در حساب GitHub خودتان قرار دهید، یک Worker روی Cloudflare اجرا کنید و پایگاه دادهٔ D1 خودتان را بسازید.
@@ -106,30 +110,166 @@
 
 ## راه‌اندازی در حساب شخصی
 
-راهنمای کامل و مرحله‌به‌مرحله در [راهنمای نصب فارسی](docs/fa/installation.md) قرار دارد. خلاصهٔ مراحل:
+این پلتفرم روی حساب‌های GitHub و Cloudflare خودتان نصب می‌شود. با Fork کردن مخزن، یک نسخهٔ مستقل می‌سازید؛ سپس تنظیمات نمونه را با اطلاعات پادکست خودتان جایگزین می‌کنید. هرکس مخزن را کپی می‌کند می‌تواند کد، ظاهر، مسیرها و قابلیت‌ها را مطابق نیاز خودش تغییر دهد. مجوز MIT اجازهٔ استفاده، تغییر و بازتوزیع را با رعایت متن مجوز می‌دهد.
 
-1. این مخزن را Fork کنید یا یک کپی مستقل در حساب GitHub خود بسازید.
-2. پوشهٔ `podcasts/sample` را برای پادکست خودتان کپی و فایل `show.json` را تکمیل کنید.
-3. در Cloudflare یک Worker و یک پایگاه دادهٔ D1 برای نصب خود ایجاد کنید.
-4. مقادیر `GITHUB_OWNER`، `GITHUB_REPO`، `PRIMARY_PODCAST_SLUG` و `PUBLIC_ORIGIN` را در `worker/wrangler.toml` مطابق حساب خودتان تنظیم کنید.
-5. مقدار `database_name` و `database_id` را با اطلاعات D1 خودتان جایگزین کنید.
-6. مقدار `feed_url` در فایل `podcasts/{slug}/show.json` را با آدرس نهایی فید خودتان هماهنگ کنید. دامنهٔ آن باید با `PUBLIC_ORIGIN` یکسان باشد.
-7. مهاجرت‌های پایگاه داده را اجرا و Secretهای موردنیاز را تنظیم کنید.
-8. وابستگی‌ها را نصب، آزمون‌ها را اجرا و Worker را مستقر کنید.
-9. مسیر Health، فید RSS و درخواست HEAD فایل صوتی را بررسی کنید.
+### پیش‌نیازها
 
-نمونهٔ فرمان‌های پایه از پوشهٔ `worker`:
+- حساب GitHub و حساب Cloudflare با دسترسی Workers و D1
+- Node.js نسخهٔ ۲۲ و Wrangler نسخهٔ ۴
+- Git برای دریافت و مدیریت نسخهٔ مخزن
+- ربات تلگرام، فقط در صورت نیاز به پنل مدیریتی تلگرام
+
+### قدم ۱ — Fork و آماده‌سازی مخزن
+
+1. در GitHub روی **Fork** بزنید و یک نسخه در حساب خودتان بسازید.
+2. مخزن Forkشده را روی رایانه Clone کنید:
 
 ```bash
+git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-REPOSITORY.git
+cd YOUR-REPOSITORY
+```
+
+3. در مخزن خودتان وارد **Actions** شوید و در صورت درخواست GitHub، گردش‌کارها را فعال کنید.
+4. پوشهٔ `podcasts/sample` را برای پادکست خودتان کپی کنید؛ مثلاً `podcasts/my-show`. شناسهٔ پوشه یا همان `slug` فقط باید شامل حروف کوچک انگلیسی، عدد و خط تیره باشد.
+5. پوشهٔ نمونه را پس از ساخت پوشهٔ خودتان حذف کنید تا اطلاعات نمونه با پادکست واقعی اشتباه نشود.
+
+### قدم ۲ — تنظیم اطلاعات پادکست
+
+فایل `podcasts/my-show/show.json` را باز کنید و مقدارها را متناسب با پادکست خودتان تغییر دهید:
+
+| فیلد | کاربرد |
+| --- | --- |
+| `podcast_id` | شناسهٔ ثابت و یکتای پادکست؛ پس از انتشار آن را تغییر ندهید |
+| `slug` | باید دقیقاً با نام پوشه یکی باشد؛ مانند `my-show` |
+| `title` و `subtitle` | عنوان و زیرعنوان پادکست |
+| `description` | توضیحات عمومی پادکست |
+| `language` | زبان محتوا؛ برای فارسی معمولاً `fa-IR` |
+| `author` و `owner_name` | نام سازنده و مالک |
+| `owner_email` | ایمیل مالک؛ برای تأیید مالکیت در بعضی فهرست‌ها |
+| `image_url` | نشانی HTTPS تصویر مربعی کاور |
+| `website_url` | نشانی وب‌سایت یا صفحهٔ پادکست |
+| `category` | دسته‌بندی معتبر در فهرست‌های پادکست |
+| `feed_url` | نشانی کامل فید؛ پس از مشخص‌شدن دامنهٔ Worker تنظیم نهایی می‌شود |
+
+شناسهٔ `podcast_id` و `slug` را پس از انتشار بی‌دلیل عوض نکنید؛ تغییر آن‌ها ممکن است روی فید و شناسایی قسمت‌ها در اپلیکیشن‌ها اثر بگذارد.
+
+### قدم ۳ — ساخت پایگاه داده در Cloudflare
+
+از پوشهٔ `worker` وارد Wrangler شوید و پایگاه داده را بسازید:
+
+```bash
+cd worker
 npm install
-npm test
+npx wrangler login
+npx wrangler d1 create podcast-platform-db
+```
+
+خروجی دستور آخر یک `database_id` اختصاصی به شما می‌دهد. آن را نگه دارید؛ شناسهٔ نمونه‌ای که در مخزن می‌بینید برای حساب شما معتبر نیست.
+
+### قدم ۴ — تنظیم Worker و D1
+
+فایل `worker/wrangler.toml` را باز کنید و مقدارهای نمونه را عوض کنید:
+
+```toml
+[vars]
+GITHUB_OWNER = "YOUR_GITHUB_USERNAME"
+GITHUB_REPO = "YOUR_REPOSITORY"
+GITHUB_BRANCH = "main"
+PODCASTS_PATH = "podcasts"
+PRIMARY_PODCAST_SLUG = "my-show"
+ANALYTICS_TIME_ZONE = "UTC"
+PUBLIC_ORIGIN = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "podcast-platform-db"
+database_id = "YOUR_REAL_D1_DATABASE_ID"
+migrations_dir = "../migrations"
+```
+
+- `GITHUB_OWNER`: نام کاربری یا سازمان GitHub مالک مخزن
+- `GITHUB_REPO`: نام مخزن Forkشده
+- `PRIMARY_PODCAST_SLUG`: شناسهٔ پادکست اصلی
+- `PUBLIC_ORIGIN`: فقط ریشهٔ دامنهٔ Worker، بدون مسیر فید و بدون اسلش پایانی
+- `database_id`: شناسه‌ای که Cloudflare هنگام ساخت D1 به شما داده است
+
+سپس مقدار `feed_url` در فایل `show.json` را با دامنهٔ نهایی هماهنگ کنید. برای نمونه:
+
+```json
+"feed_url": "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/my-show/feed.xml"
+```
+
+دامنهٔ `feed_url` باید با `PUBLIC_ORIGIN` یکسان باشد. اگر بعداً دامنهٔ اختصاصی وصل کردید، هر دو مقدار را با آن هماهنگ کنید.
+
+### قدم ۵ — اجرای مهاجرت‌های D1
+
+در پوشهٔ `worker` اجرا کنید:
+
+```bash
 npx wrangler d1 migrations apply podcast-platform-db --remote
+```
+
+نام پایگاه داده در دستور باید دقیقاً با `database_name` در فایل تنظیمات یکسان باشد. این دستور را روی پایگاه دادهٔ موجود بدون بررسی تاریخچهٔ مهاجرت‌ها اجرا نکنید.
+
+### قدم ۶ — ساخت و ثبت توکن GitHub
+
+Worker برای خواندن اطلاعات پادکست و فهرست قسمت‌ها به GitHub API متصل می‌شود. یک Fine-grained Personal Access Token بسازید:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**
+2. دسترسی مخزن را روی **Only select repositories** بگذارید و فقط مخزن خودتان را انتخاب کنید.
+3. در Repository permissions، دسترسی **Contents: Read-only** را فعال کنید.
+4. توکن را کپی کنید؛ GitHub معمولاً مقدار کامل آن را فقط هنگام ساخت نشان می‌دهد.
+
+از پوشهٔ `worker` این دستور را اجرا کنید و توکن را در ورودی امن وارد کنید:
+
+```bash
+npx wrangler secret put GITHUB_TOKEN
+```
+
+برای مدیریت تلگرام، توکن جداگانه‌ای با دسترسی‌های محدود موردنیاز آن قابلیت بسازید و با نام `GITHUB_WRITE_TOKEN` ثبت کنید. دسترسی‌های لازم در راهنمای [نصب](docs/fa/installation.md) توضیح داده شده است.
+
+**توکن‌ها را در `wrangler.toml`، فایل‌های JSON، کد یا Commit قرار ندهید.** از Wrangler Secrets استفاده کنید.
+
+### قدم ۷ — ساخت فید و استقرار اولیه
+
+در GitHub مخزن خودتان به **Actions → Build podcast episode indexes → Run workflow** بروید و گردش‌کار را یک بار دستی اجرا کنید. این گردش‌کار فایل‌های `episodes.json` و `feed.xml` را می‌سازد. پس از آن تغییر فایل‌های قسمت یا `show.json` نیز باعث بازسازی خودکار می‌شود.
+
+سپس از پوشهٔ `worker` اجرا کنید:
+
+```bash
+npm test
 npx wrangler deploy
 ```
 
-نام پایگاه داده در فرمان مهاجرت باید با مقدار واقعی `database_name` در تنظیمات شما یکسان باشد. شناسهٔ نمونهٔ D1 در فایل تنظیمات معتبر برای حساب شما نیست؛ آن را حتماً با شناسهٔ واقعی پایگاه دادهٔ خود جایگزین کنید.
+Cloudflare آدرس Worker را نمایش می‌دهد. اگر دامنهٔ اختصاصی دارید، می‌توانید آن را از بخش **Workers & Pages → Worker → Settings → Domains & Routes** متصل کنید. برای تغییر دامنه، `PUBLIC_ORIGIN` و `feed_url` را نیز به‌روزرسانی و Worker را دوباره Deploy کنید.
 
-**هیچ‌وقت توکن‌ها، رمز وب‌هوک یا شناسه‌های محرمانه را در فایل‌های مخزن قرار ندهید.** برای اطلاعات محرمانه از Secretهای Cloudflare و GitHub Actions استفاده کنید.
+### قدم ۸ — تنظیم Secretهای اختیاری
+
+هر Secret را جداگانه با دستور `npx wrangler secret put NAME` ثبت کنید:
+
+| نام Secret | نیاز |
+| --- | --- |
+| `GITHUB_TOKEN` | الزامی؛ توکن فقط‌خواندنی GitHub |
+| `GITHUB_WRITE_TOKEN` | برای عملیات نوشتن و مدیریت تلگرام |
+| `TELEGRAM_BOT_TOKEN` | فقط برای ربات تلگرام |
+| `TELEGRAM_WEBHOOK_SECRET` | فقط برای اعتبارسنجی وب‌هوک |
+| `TELEGRAM_ADMIN_USER_ID` | شناسهٔ عددی مدیر مجاز |
+| `TELEGRAM_ADMIN_CHAT_ID` | شناسهٔ گفت‌وگوی خصوصی مدیر |
+| `EXTERNAL_ADMIN_TOKEN` | اختیاری؛ توکن تصادفی حداقل ۳۲ بایتی برای مسیر مدیریت فیدهای خارجی |
+
+مسیر مدیریت فیدهای خارجی را فقط در صورت نیاز فعال کنید. در Cloudflare برای `/admin/external-podcasts` محدودیت نرخ درخواست قرار دهید و فقط URLهایی را وارد کنید که به منبع آن‌ها اعتماد دارید. اعتبارسنجی نام میزبان به‌تنهایی تضمین کامل در برابر DNS rebinding نیست.
+
+### قدم ۹ — بررسی نصب
+
+پس از Deploy، این مسیرها را در مرورگر باز کنید:
+
+- `https://YOUR-WORKER/health`: باید وضعیت `ok` برگرداند. وضعیت `configuration_required` یعنی بخشی از اتصال D1، GitHub یا دامنه هنوز درست تنظیم نشده است.
+- `https://YOUR-WORKER/my-show/feed.xml`: فید RSS پادکست.
+- `https://YOUR-WORKER/my-show/audio/EPISODE-ID`: مسیر فایل صوتی پس از انتشار قسمت.
+
+برای بررسی فایل صوتی، درخواست HEAD نیز بفرستید. جزئیات بیشتر در [راهنمای نصب](docs/fa/installation.md) آمده است.
+
+## ساختار پوشه‌ها
 
 ## ساختار پوشه‌ها
 
