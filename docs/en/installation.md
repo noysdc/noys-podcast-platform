@@ -40,7 +40,7 @@ From the `worker` directory, add credentials using:
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-For a private repository, the minimum required token is `GITHUB_TOKEN` with read-only Contents access. This token may not be required for a public repository.
+`GITHUB_TOKEN` is required for reliable reads of podcast settings and generated episode indexes. Create a fine-grained personal access token scoped to this repository with **Contents: Read-only** permission, then save it as a Worker secret.
 
 Optional secrets:
 
