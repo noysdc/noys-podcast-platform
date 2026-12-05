@@ -157,3 +157,37 @@ class ExternalPodcastAnalyticsMigrationTests(unittest.TestCase):
         self.assertNotIn("api_key", columns)
         self.assertNotIn("access_token", columns)
         self.assertNotIn("refresh_token", columns)
+
+
+class FullMigrationSequenceTests(unittest.TestCase):
+    def test_all_migrations_apply_in_order_to_a_clean_database(self):
+        root = Path(__file__).resolve().parents[2] / "migrations"
+        db = sqlite3.connect(":memory:")
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+            for filename in sorted(root.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+                with self.subTest(migration=filename.name):
+                    db.executescript(filename.read_text(encoding="utf-8"))
+            tables = {
+                row[0] for row in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            expected = {
+                "podcasts", "episodes", "daily_episode_stats", "daily_feed_stats",
+                "redirects", "redirect_audit", "system_checks",
+                "external_podcasts", "external_daily_stats", "external_sync_runs",
+                "external_episodes", "telegram_sessions", "telegram_actions",
+            }
+            self.assertTrue(expected.issubset(tables))
+            db.execute(
+                "INSERT INTO podcasts (podcast_id, slug, title) VALUES ('sample-id','sample','Sample')"
+            )
+            db.execute(
+                "INSERT INTO episodes (podcast_id, episode_id, guid, status) VALUES ('sample-id','episode-1','urn:sample:1','published')"
+            )
+            db.execute(
+                "INSERT INTO redirects (id,source_path,destination_url,resource_type,is_active) VALUES ('r1','/sample/feed.xml','https://new.example/feed.xml','feed',0)"
+            )
+        finally:
+            db.close()
