@@ -48,7 +48,7 @@ Secretهای اختیاری:
 - `TELEGRAM_BOT_TOKEN`: توکن ربات تلگرام
 - `TELEGRAM_WEBHOOK_SECRET`: رمز تصادفی وب‌هوک
 - `TELEGRAM_ADMIN_USER_ID` و `TELEGRAM_ADMIN_CHAT_ID`: شناسه‌های مدیر مجاز
-- `EXTERNAL_ADMIN_TOKEN`: توکن دسترسی به مسیر مدیریت فیدهای خارجی
+- `EXTERNAL_ADMIN_TOKEN`: توکن تصادفی و محرمانهٔ حداقل ۳۲ بایت برای مسیر مدیریت فیدهای خارجی؛ فقط فیدهایی را وارد کنید که به منبع آن‌ها اعتماد دارید. برای این مسیر در Cloudflare نیز محدودیت نرخ درخواست تعریف کنید.
 
 برای هر Secret، دستور `npx wrangler secret put NAME` را اجرا و مقدار را فقط در ورودی امن ترمینال وارد کنید. هیچ‌کدام را در فایل‌های مخزن قرار ندهید.
 
@@ -74,6 +74,7 @@ curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
 در تنظیمات مخزن GitHub:
 
 - Repository Variable با نام `D1_DATABASE_NAME` و مقدار نام پایگاه داده بسازید.
+- یک جفت‌کلید age بسازید و مقدار عمومی آن را در Repository Variable با نام `BACKUP_AGE_RECIPIENT` قرار دهید. کلید خصوصی باید آفلاین و امن بماند و هرگز در GitHub بارگذاری نشود.
 - Secret با نام `CLOUDFLARE_API_TOKEN` و مجوزهای لازم برای خواندن و خروجی گرفتن از D1 بسازید.
 - Secret با نام `CLOUDFLARE_ACCOUNT_ID` را ثبت کنید.
 

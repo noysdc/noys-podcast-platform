@@ -226,7 +226,7 @@ The sample configuration disables raw IP storage. Review data and privacy settin
 
 ## Backups and recovery
 
-The **Backup D1 database** workflow can run manually or on a schedule. It exports SQL and stores it as a GitHub Actions artifact. To enable it, configure the repository variable `D1_DATABASE_NAME` and the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+The **Backup D1 database** workflow can run manually or on a schedule. It encrypts the SQL export with age before upload; only the `.sql.age` file is stored as a GitHub Actions artifact, which expires after 7 days. Configure the repository variables `D1_DATABASE_NAME` and `BACKUP_AGE_RECIPIENT`, plus the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Keep the age private identity offline and outside GitHub.
 
 Code and podcast text metadata live in GitHub; a D1 backup does not replace a backup of your GitHub repository. Actions artifacts have limited retention, so download and store backups elsewhere according to your own retention policy.
 

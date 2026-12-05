@@ -48,7 +48,7 @@ Optional secrets:
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token
 - `TELEGRAM_WEBHOOK_SECRET`: random webhook secret
 - `TELEGRAM_ADMIN_USER_ID` and `TELEGRAM_ADMIN_CHAT_ID`: authorized administrator identifiers
-- `EXTERNAL_ADMIN_TOKEN`: access token for external-feed administration routes
+- `EXTERNAL_ADMIN_TOKEN`: a random secret of at least 32 bytes for external-feed administration. Only import feeds from sources you trust, and configure an edge rate limit for this route in Cloudflare.
 
 Run `npx wrangler secret put NAME` for each secret and enter its value through the secure prompt. Never commit secrets to the repository.
 
@@ -74,6 +74,7 @@ The URL and secret must exactly match the Worker configuration.
 In the repository settings:
 
 - Add a repository variable named `D1_DATABASE_NAME` containing the database name.
+- Generate an age key pair and save its public recipient as the `BACKUP_AGE_RECIPIENT` repository variable. Keep the private identity offline and secure; never upload it to GitHub.
 - Add a secret named `CLOUDFLARE_API_TOKEN` with the permissions required to read and export D1.
 - Add a secret named `CLOUDFLARE_ACCOUNT_ID`.
 

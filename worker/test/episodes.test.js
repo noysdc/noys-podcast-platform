@@ -125,6 +125,7 @@ test("loadEpisodes skips malformed metadata and keeps valid published episodes",
       podcast_slug: "sample",
       episodes: [
         { file: "valid.md", metadata: publishedEpisode },
+        { file: "duplicate.md", metadata: { ...publishedEpisode, title: "Duplicate episode document" } },
         { file: "broken.md", metadata: invalid }
       ]
     });
@@ -136,4 +137,11 @@ test("loadEpisodes skips malformed metadata and keeps valid published episodes",
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("front matter parser accepts UTF-8 BOM and Windows CRLF files", () => {
+  const parsed = parseEpisode("\uFEFF---\r\ntitle: Windows file\r\nstatus: draft\r\n---\r\nBody");
+  assert.equal(parsed.title, "Windows file");
+  assert.equal(parsed.status, "draft");
 });

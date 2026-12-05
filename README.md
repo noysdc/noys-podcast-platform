@@ -122,3 +122,71 @@
 
 **طراحی و آغاز پروژه: Younes Shojaei**  
 NOYS — ابزارهای مستقل برای تولید و انتشار پادکست
+
+---
+
+# English
+
+**An open-source, self-hosted podcast publishing and hosting platform built with GitHub and Cloudflare.**
+
+The project is designed for podcasters and technical teams who want direct control over podcast metadata, RSS feeds, audio delivery, and operational data instead of relying entirely on a closed hosting provider.
+
+> **Project status: In development**
+>
+> This repository contains software to install and operate in your own accounts. It is not a ready-made hosting service. Before production use, independently test installation, publishing, audio delivery at realistic file sizes, backup restoration, and the limits and terms of GitHub and Cloudflare.
+
+## What it does
+
+Each podcast lives in its own directory. Show details are stored in `show.json`; episode metadata and text are stored as Markdown files with YAML front matter. Audio files are attached to GitHub Releases. GitHub Actions validates publishing input and builds the episode index and RSS feed. A Cloudflare Worker serves public feeds and stable audio routes, while Cloudflare D1 stores structured operational data and request analytics.
+
+One installation can serve multiple podcasts, each with its own identity, configuration, episodes, and RSS feed.
+
+## Main components
+
+| Component | Responsibility |
+| --- | --- |
+| GitHub Repository | Source code, show configuration, episode Markdown, and workflows |
+| GitHub Releases | Published audio assets |
+| GitHub Actions | Tests, episode publishing, RSS/index generation, standalone Worker build, and encrypted D1 backups |
+| Cloudflare Workers | RSS delivery, stable episode routes, and byte-range audio proxying |
+| Cloudflare D1 | Structured data, request analytics, monitoring, and selected administrative records |
+| Telegram Bot (optional) | Private administrative operations |
+
+## Main features
+
+- Multi-podcast support in one installation
+- Markdown-based episode metadata and publishing workflow
+- Pre-generated RSS feeds and episode indexes
+- Stable audio URLs with `GET`, `HEAD`, and byte-range request support
+- Podcast metadata, chapters, and transcript references when provided
+- Request analytics that are **not** presented as unique listeners or verified plays
+- Health checks, scheduled monitoring, and an optional Telegram administration bot
+- Encrypted D1 backup artifacts using age
+
+## What it does not aim to provide
+
+The project does not currently provide dynamic ad insertion, paid subscriptions, paywalls, private paid feeds, a public hosting dashboard, or guaranteed listener and listening-time measurement.
+
+## Documentation
+
+- [Full English guide](README.en.md)
+- [Persian guide](README.fa.md)
+- [English installation](docs/en/installation.md) · [Architecture](docs/en/architecture.md)
+- [Publishing episodes](docs/en/publishing.md) · [Backup and recovery](docs/en/backup.md)
+- [Telegram administration](docs/en/telegram.md) · [Security policy](SECURITY.md)
+
+## Quick setup overview
+
+Create or fork the repository, configure your own Cloudflare Worker and D1 database, update the sample podcast configuration and Worker settings, apply the D1 migrations, and add required credentials as GitHub Actions or Cloudflare secrets. Follow the installation guide for exact commands. Never deploy with the sample IDs, domains, or placeholder values unchanged.
+
+## Privacy and security
+
+The project does not rely on storing raw listener IP addresses or listener fingerprints for its request analytics. Each operator remains responsible for their own privacy notice, data-retention settings, credentials, and legal obligations. The external RSS import endpoint is an administrative feature: keep its bearer token secret and only import feed URLs you trust.
+
+Do not put credentials, private URLs, or listener data in public issues. Report suspected vulnerabilities privately using the process in [SECURITY.md](SECURITY.md). The project has not yet been independently validated for production deployment.
+
+## License
+
+Released under the [MIT License](LICENSE). The license does not change the terms, quotas, or service limits imposed by GitHub, Cloudflare, or other third parties.
+
+**Designed and initiated by Younes Shojaei — NOYS**
