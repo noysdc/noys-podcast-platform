@@ -44,13 +44,30 @@ npx wrangler secret put GITHUB_TOKEN
 
 Secretهای اختیاری:
 
-- `GITHUB_WRITE_TOKEN`: دسترسی نوشتن محدود به مخزن؛ برای قابلیت‌های مدیریتی تلگرام
+- `GITHUB_WRITE_TOKEN`: توکن محدود به همین مخزن با دسترسی‌های **Contents: Read and write** و **Actions: Read and write**؛ برای مدیریت تلگرام و اجرای گردش‌کار به‌روزرسانی فید
 - `TELEGRAM_BOT_TOKEN`: توکن ربات تلگرام
 - `TELEGRAM_WEBHOOK_SECRET`: رمز تصادفی وب‌هوک
 - `TELEGRAM_ADMIN_USER_ID` و `TELEGRAM_ADMIN_CHAT_ID`: شناسه‌های مدیر مجاز
 - `EXTERNAL_ADMIN_TOKEN`: توکن دسترسی به مسیر مدیریت فیدهای خارجی
 
 برای هر Secret، دستور `npx wrangler secret put NAME` را اجرا و مقدار را فقط در ورودی امن ترمینال وارد کنید. هیچ‌کدام را در فایل‌های مخزن قرار ندهید.
+
+پس از تنظیم فایل `show.json` و Secretها، از بخش **Actions** گردش‌کار **Build podcast episode indexes** را یک‌بار به‌صورت دستی اجرا کنید. این گردش‌کار فایل‌های `episodes.json` و `feed.xml` را می‌سازد. پس از آن، تغییر فایل‌های Markdown یا `show.json` نیز این فایل‌ها را به‌روزرسانی می‌کند.
+
+### ثبت وب‌هوک تلگرام
+
+1. به ربات پیام خصوصی بدهید و `/start` را بفرستید.
+2. پیش از ثبت وب‌هوک، با `getUpdates` در Bot API مقدارهای `message.from.id` و `message.chat.id` را پیدا کنید و آن‌ها را در `TELEGRAM_ADMIN_USER_ID` و `TELEGRAM_ADMIN_CHAT_ID` ثبت کنید. اگر قبلاً وب‌هوک فعال بوده، ابتدا آن را موقتاً حذف کنید تا `getUpdates` قابل استفاده باشد.
+3. مقدار `TELEGRAM_WEBHOOK_SECRET` را به‌صورت یک رشتهٔ تصادفی امن تنظیم کنید.
+4. وب‌هوک را روی مسیر `/telegram/webhook` دامنهٔ Worker ثبت کنید:
+
+```bash
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR_WEBHOOK_SECRET","allowed_updates":["message","callback_query"]}'
+```
+
+مقدار URL و Secret باید دقیقاً با تنظیمات Worker مطابقت داشته باشند.
 
 ## ۵. تنظیم پشتیبان‌گیری GitHub Actions
 
