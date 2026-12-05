@@ -436,7 +436,18 @@ This project is under active development and should not be treated as a guarante
 
 ## Backups and recovery
 
-The **Backup D1 database** workflow can run manually or on a schedule. It encrypts the SQL export with age before upload; only the `.sql.age` file is stored as a GitHub Actions artifact, which expires after 7 days. Configure the repository variables `D1_DATABASE_NAME` and `BACKUP_AGE_RECIPIENT`, plus the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Keep the age private identity offline and outside GitHub.
+The **Backup D1 database** workflow can run manually or on a schedule. It encrypts the SQL export with age before upload; only the `.sql.age` file is stored as a GitHub Actions artifact, which expires after 7 days.
+
+Generate an age key pair, for example:
+
+```bash
+age-keygen -o age-identity.txt
+age-keygen -y age-identity.txt
+```
+
+The second command prints the public recipient. Save that value as the `BACKUP_AGE_RECIPIENT` repository variable. The `age-identity.txt` file is your private key; keep it offline in a secure location and never commit or upload it to GitHub.
+
+Configure the repository variable `D1_DATABASE_NAME`, plus the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 Code and podcast text metadata live in GitHub; a D1 backup does not replace a backup of your GitHub repository. Actions artifacts have limited retention, so download and store backups elsewhere according to your own retention policy.
 
