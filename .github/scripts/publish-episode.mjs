@@ -228,6 +228,7 @@ const updated = {
     mime_type: mimeType,
     length_bytes: audioStat.size,
     browser_download_url: asset.browser_download_url,
+    asset_api_url: asset.url,
     storage_key: "release:" + releaseTag + "/" + audioFile
   }
 };
