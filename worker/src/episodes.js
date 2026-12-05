@@ -6,6 +6,7 @@ const EPISODE_TYPES = new Set(["full", "trailer", "bonus"]);
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 export function parseEpisode(source) {
+  if (typeof source === "string") source = source.replace(/^\\uFEFF/, "").replace(/\\r\\n?/g, "\\n");
   if (typeof source !== "string" || !source.startsWith("---\n")) {
     throw new Error("Episode file is missing YAML front matter.");
   }
@@ -120,11 +121,23 @@ export function validateEpisodeMetadata(ep, show, now = Date.now()) {
 export async function loadEpisodes(env, show) {
   const sources = await getPodcastEpisodes(env, show.slug);
   const now = Date.now();
-  return sources
-    .map(parseEpisode)
-    .map(ep => validateEpisodeMetadata(ep, show, now))
-    .filter(Boolean)
-    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+  const accepted = [];
+  const seenIds = new Set();
+  const seenGuids = new Set();
+  for (const source of sources) {
+    try {
+      const ep = validateEpisodeMetadata(parseEpisode(source), show, now);
+      if (!ep) continue;
+      if (seenIds.has(ep.episode_id)) throw new Error("Duplicate episode_id: " + ep.episode_id);
+      if (seenGuids.has(ep.guid)) throw new Error("Duplicate episode GUID: " + ep.guid);
+      seenIds.add(ep.episode_id);
+      seenGuids.add(ep.guid);
+      accepted.push(ep);
+    } catch (error) {
+      console.error("Skipping invalid episode document", error);
+    }
+  }
+  return accepted.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
 }
 
 export async function syncPodcastRegistry(db, show, episodes) {
