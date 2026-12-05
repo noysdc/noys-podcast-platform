@@ -23,7 +23,7 @@ jobs:
       - name: Initialize Git using the repository object format
         run: git config --global init.defaultObjectFormat sha256
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
 
