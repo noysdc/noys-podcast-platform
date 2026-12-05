@@ -15,15 +15,19 @@ const isolatePodcastCache = new Map();
 const CACHE_TTL_MS = 60_000;
 async function podcastContext(env,slug) {
   validatePodcastSlug(slug);
+  const now = Date.now();
+  const local = isolatePodcastCache.get(slug);
+  if (local && local.expiresAt > now) return local.value;
   const cache=globalThis.caches?.default;
-  const cacheKey=new Request(`https://podcast-platform-internal-cache.local/podcast-context-v2/${slug}`);
-  if(cache){const cached=await cache.match(cacheKey);if(cached)return cached.json();}
+  const cacheKey=new Request(`https://podcast-platform-internal-cache.local/podcast-context-v3/${slug}`);
+  if(cache){const cached=await cache.match(cacheKey);if(cached){const value=await cached.json();isolatePodcastCache.set(slug,{value,expiresAt:now+CACHE_TTL_MS});return value;}}
   const show=await getPodcastConfig(env,slug);
   if (["archived","paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
   if (show.status && !["active","paused","archived"].includes(show.status)) throw new Error("Invalid podcast status.");
   const episodes=await loadEpisodes(env,show);
   const value={show,episodes};
-  if(cache) await cache.put(cacheKey,new Response(JSON.stringify(value),{headers:{"content-type":"application/json","cache-control":"public, max-age=300"}}));
+  isolatePodcastCache.set(slug,{value,expiresAt:now+CACHE_TTL_MS});
+  if(cache) await cache.put(cacheKey,new Response(JSON.stringify(value),{headers:{"content-type":"application/json","cache-control":"public, max-age=60"}}));
   return value;
 }
 export function routeFor(pathname,env) {
