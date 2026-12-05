@@ -15,7 +15,7 @@ function apiHeaders(env, write = false) {
   return {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "Podcast Platform-Podcast-Telegram",
+    "User-Agent": "Podcast-Platform-Telegram",
     Authorization: `Bearer ${token}`
   };
 }
