@@ -6650,7 +6650,7 @@ var passthrough = ["content-type", "content-length", "content-range", "accept-ra
 async function serveAudio(request, env, episode) {
   const method = request.method;
   if (!["GET", "HEAD"].includes(method)) return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
-  const upstream = await getReleaseAsset(env, episode.audio.storage_key, request.headers.get("range"), method, request.headers.get("if-range"), episode.audio.browser_download_url || null, episode.audio.length_bytes || null);
+  const upstream = await getReleaseAsset(env, episode.audio.storage_key, request.headers.get("range"), method, request.headers.get("if-range"), episode.audio.browser_download_url || null, episode.audio.length_bytes || null, episode.audio.asset_api_url || null);
   const headers2 = new Headers();
   for (const key2 of passthrough) {
     const value = upstream.headers.get(key2);
