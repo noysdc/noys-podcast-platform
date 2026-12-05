@@ -25,12 +25,12 @@ class MultiPodcastMigrationTests(unittest.TestCase):
     def test_two_podcasts_can_have_same_episode_id_without_mixing_stats(self):
         self.db.executemany(
             "INSERT INTO podcasts (podcast_id, slug, title) VALUES (?, ?, ?)",
-            [("Podcast Platform", "Podcast Platform", "Podcast Platform"), ("second", "second", "Second show")],
+            [("sample", "sample", "sample"), ("second", "second", "Second show")],
         )
         self.db.executemany(
             "INSERT INTO episodes (podcast_id, episode_id, guid, status) VALUES (?, ?, ?, 'published')",
             [
-                ("Podcast Platform", "episode-001", "urn:Podcast Platform:episode-001"),
+                ("sample", "episode-001", "urn:sample:episode-001"),
                 ("second", "episode-001", "urn:second:episode-001"),
             ],
         )
@@ -38,21 +38,21 @@ class MultiPodcastMigrationTests(unittest.TestCase):
             """INSERT INTO daily_episode_stats
                (stat_date, podcast_id, episode_id, app_key, platform_key, country_code, request_count)
                VALUES ('2026-12-04', ?, 'episode-001', 'castbox', 'multi', 'DE', ?)""",
-            [("Podcast Platform", 7), ("second", 3)],
+            [("sample", 7), ("second", 3)],
         )
         rows = self.db.execute(
             "SELECT podcast_id, request_count FROM daily_episode_stats ORDER BY podcast_id"
         ).fetchall()
-        self.assertEqual(rows, [("Podcast Platform", 7), ("second", 3)])
+        self.assertEqual(rows, [("sample", 7), ("second", 3)])
 
     def test_episode_guid_cannot_be_changed_after_registration(self):
-        self.db.execute("INSERT INTO podcasts (podcast_id, slug, title) VALUES ('Podcast Platform', 'Podcast Platform', 'Podcast Platform')")
+        self.db.execute("INSERT INTO podcasts (podcast_id, slug, title) VALUES ('sample', 'sample', 'sample')")
         self.db.execute(
-            "INSERT INTO episodes (podcast_id, episode_id, guid, status) VALUES ('Podcast Platform', 'episode-001', 'urn:Podcast Platform:one', 'published')"
+            "INSERT INTO episodes (podcast_id, episode_id, guid, status) VALUES ('sample', 'episode-001', 'urn:sample:one', 'published')"
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
-                "UPDATE episodes SET guid='urn:Podcast Platform:changed' WHERE podcast_id='Podcast Platform' AND episode_id='episode-001'"
+                "UPDATE episodes SET guid='urn:sample:changed' WHERE podcast_id='sample' AND episode_id='episode-001'"
             )
 
     def test_analytics_tables_are_podcast_scoped_and_do_not_store_raw_ip(self):
