@@ -68,7 +68,7 @@ export default { async fetch(request,env) {
     const redirect = await resolveRedirect(request,env);
     if (redirect) return redirect;
     const route=routeFor(url.pathname,env);
-    if(route?.type==="root") return json({name:"Podcast Platform Podcast Platform",architecture:"multi-podcast",primaryPodcast:primary(env),routes:["/{podcast-slug}/feed.xml","/{podcast-slug}/audio/{episode-id}","/{podcast-slug}/e/{episode-id}","/{podcast-slug}/chapters/{episode-id}.json","/feed.xml (primary alias)","/health"]});
+    if(route?.type==="root") return json({name:"Podcast Platform",architecture:"multi-podcast",primaryPodcast:primary(env),routes:["/{podcast-slug}/feed.xml","/{podcast-slug}/audio/{episode-id}","/{podcast-slug}/e/{episode-id}","/{podcast-slug}/chapters/{episode-id}.json","/feed.xml (primary alias)","/health"]});
     if(!route)return new Response("Not Found",{status:404});
     const {show,episodes}=await podcastContext(env,route.slug);
     if(route.type==="feed"&&request.method==="GET") {
