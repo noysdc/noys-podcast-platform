@@ -40,7 +40,7 @@ npx wrangler d1 migrations apply podcast-platform-db --remote
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-حداقل Secret لازم برای خواندن مخزن خصوصی، `GITHUB_TOKEN` با دسترسی فقط‌خواندنی Contents است. برای مخزن عمومی، این توکن ممکن است ضروری نباشد.
+`GITHUB_TOKEN` برای خواندن مطمئن تنظیمات و فهرست آمادهٔ قسمت‌ها الزامی است. برای یک مخزن، یک Fine-grained Personal Access Token با دسترسی **Contents: Read-only** بسازید و آن را به‌عنوان Secret ثبت کنید.
 
 Secretهای اختیاری:
 
