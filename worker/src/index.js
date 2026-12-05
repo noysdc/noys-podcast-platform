@@ -55,7 +55,7 @@ export default { async fetch(request,env) {
           console.error("D1 health check failed", error);
         }
       }
-      const githubConfigured = Boolean(env.GITHUB_TOKEN && env.GITHUB_OWNER && env.GITHUB_REPO);
+      const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO);
       const publicOriginConfigured = Boolean(env.PUBLIC_ORIGIN && !env.PUBLIC_ORIGIN.includes("REPLACE-WITH"));
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json({
