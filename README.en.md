@@ -422,6 +422,18 @@ Analytics are based on HTTP requests. The project is designed to inspect deliver
 
 The sample configuration disables raw IP storage. Review data and privacy settings against the laws and requirements that apply to your operation. More details: [Analytics](docs/en/analytics.md).
 
+## Limitations and pre-production checklist
+
+This project is under active development and should not be treated as a guaranteed production-ready hosting service without independent testing. Before moving a real show, create a test podcast and verify the following:
+
+- **Provider quotas:** Request, CPU, API, and database limits depend on the current GitHub and Cloudflare plans and terms. Check the providers' current documentation and the actual usage of your installation; there is no single fixed limit for every deployment.
+- **Audio storage:** The current implementation stores audio on GitHub Releases. This is not a dedicated podcast CDN and does not guarantee unlimited capacity or bandwidth.
+- **Runtime load:** Feed size, episode count, concurrent requests, and Worker operations affect CPU and D1 usage. Test with realistic data and expected traffic.
+- **Caching and domains:** Cache API behavior depends on the deployment route and domain. Test feeds and audio from your final public domain.
+- **Backup and recovery:** D1 backup artifacts are encrypted and expire after 7 days. Independent recovery has not yet been operationally verified; perform a restore drill and keep an off-platform copy.
+- **External feed security:** Configure a Cloudflare edge rate limit for `/admin/external-podcasts`. Hostname checks cannot guarantee protection against every DNS-rebinding scenario; import only trusted sources.
+- **Production readiness:** Clean installation, recovery, large audio delivery, and provider quotas must be tested in independent accounts.
+
 ## Backups and recovery
 
 The **Backup D1 database** workflow can run manually or on a schedule. It encrypts the SQL export with age before upload; only the `.sql.age` file is stored as a GitHub Actions artifact, which expires after 7 days. Configure the repository variables `D1_DATABASE_NAME` and `BACKUP_AGE_RECIPIENT`, plus the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Keep the age private identity offline and outside GitHub.
