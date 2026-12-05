@@ -621,7 +621,7 @@ async function handleText(env, chatId, textValue) {
       people: [], image: "", transcript: { url: "", mime_type: "text/vtt", language: "fa" },
       chapters: { items: [] }, internal_notes: ""
     };
-    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
+    const path = `${root(env)}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
     const content = renderDocument(metadata, "\n\n## متن اپیزود\n\n");
     try {
       await githubWrite(env, path, content, "Telegram: create draft episode");
