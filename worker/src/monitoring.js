@@ -9,7 +9,7 @@ async function record(env, podcastId, type, target, status, details) {
 
 export async function runScheduledChecks(env) {
   if (!env.DB) return { ok: false, reason: "database_binding_missing" };
-  const slug = env.PRIMARY_PODCAST_SLUG || "Podcast Platform";
+  const slug = env.PRIMARY_PODCAST_SLUG || "sample";
   const origin = String(env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
   let podcastId = null;
   try {
