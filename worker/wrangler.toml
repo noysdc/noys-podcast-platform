@@ -15,7 +15,7 @@ PUBLIC_ORIGIN = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
 [[d1_databases]]
 binding = "DB"
 database_name = "podcast-platform-db"
-database_id = "REPLACE-WITH-YOUR-D1-DATABASE-ID"
+database_id = "00000000-0000-4000-8000-000000000000"
 migrations_dir = "../migrations"
 
 # Configure credentials with: npx wrangler secret put SECRET_NAME
