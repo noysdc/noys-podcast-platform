@@ -8,6 +8,8 @@ on:
       - "podcasts/**/episodes/*.md"
       - "podcasts/**/show.json"
       - ".github/scripts/build-episode-index.mjs"
+      - "worker/src/rss.js"
+      - "worker/src/episodes.js"
       - ".github/workflows/build-episode-index.yml"
 
 permissions:
