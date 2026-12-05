@@ -6,6 +6,10 @@ const EPISODE_TYPES = new Set(["full", "trailer", "bonus"]);
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 export function parseEpisode(source) {
+  if (typeof source === "string") {
+    if (source.charCodeAt(0) === 0xFEFF) source = source.slice(1);
+    source = source.replace(/\r\n?/g, "\n");
+  }
   if (typeof source !== "string" || !source.startsWith("---\n")) {
     throw new Error("Episode file is missing YAML front matter.");
   }
@@ -121,6 +125,8 @@ export async function loadEpisodes(env, show) {
   const sources = await getPodcastEpisodes(env, show.slug);
   const now = Date.now();
   const valid = [];
+  const seenIds = new Set();
+  const seenGuids = new Set();
   for (const source of sources) {
     try {
       const ep = source && typeof source === "object" && source.metadata
@@ -129,7 +135,12 @@ export async function loadEpisodes(env, show) {
           ? parseEpisode(source.source)
           : parseEpisode(source);
       const normalized = validateEpisodeMetadata(ep, show, now);
-      if (normalized) valid.push(normalized);
+      if (!normalized) continue;
+      if (seenIds.has(normalized.episode_id)) throw new Error("Duplicate episode_id: " + normalized.episode_id);
+      if (seenGuids.has(normalized.guid)) throw new Error("Duplicate episode GUID: " + normalized.guid);
+      seenIds.add(normalized.episode_id);
+      seenGuids.add(normalized.guid);
+      valid.push(normalized);
     } catch (error) {
       console.warn("Skipping invalid podcast episode", {
         podcast: show.slug,
