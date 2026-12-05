@@ -12,8 +12,6 @@ jobs:
   export:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git for SHA-256 repository
-        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -27,20 +25,26 @@ jobs:
           test -n "$D1_DATABASE_NAME" || { echo "Repository variable D1_DATABASE_NAME is required."; exit 1; }
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Secret CLOUDFLARE_API_TOKEN is required."; exit 1; }
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Secret CLOUDFLARE_ACCOUNT_ID is required."; exit 1; }
+          test -n "${{ vars.BACKUP_AGE_RECIPIENT }}" || { echo "Repository variable BACKUP_AGE_RECIPIENT is required; refusing to upload an unencrypted database backup."; exit 1; }
       - name: Install Wrangler
         run: npm install --global wrangler@4.45.0
+      - name: Install age encryption tool
+        run: sudo apt-get update && sudo apt-get install -y age
       - name: Export remote D1 database
         working-directory: worker
         env:
           D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
           mkdir -p ../backup
           wrangler d1 export "$D1_DATABASE_NAME" --remote --output ../backup/podcast-d1.sql
+          age --recipient "$BACKUP_AGE_RECIPIENT" --output ../backup/podcast-d1.sql.age ../backup/podcast-d1.sql
+          shred -u ../backup/podcast-d1.sql
       - uses: actions/upload-artifact@v4
         with:
           name: podcast-d1-backup-${{ github.run_id }}
-          path: backup/podcast-d1.sql
+          path: backup/podcast-d1.sql.age
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
