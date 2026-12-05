@@ -6,7 +6,7 @@ The platform has three primary components:
 - **Cloudflare Workers** generates RSS feeds and serves public podcast and audio routes.
 - **Cloudflare D1** stores structured application data and request aggregates.
 
-Each podcast has its own `podcasts/{slug}/` directory. Podcast IDs and episode GUIDs must remain stable.
+Each podcast has its own `podcasts/{slug}/` directory. Episode Markdown files remain the source of truth; an automated workflow builds `episodes.json` as a compact read index. The Worker reads this index instead of fetching every episode file individually. Podcast IDs and episode GUIDs must remain stable.
 
 ## Public routes
 
