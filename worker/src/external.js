@@ -196,7 +196,7 @@ export async function ingestExternalRss(db, rawUrl) {
   }
 }
 
-function authorized(request, env) {
+async function authorized(request, env) {
   const expected = env.EXTERNAL_ADMIN_TOKEN || "";
   const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!expected) return false;
@@ -212,7 +212,7 @@ function authorized(request, env) {
 }
 
 export async function handleExternalPodcastAdmin(request, env) {
-  if (!authorized(request, env)) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!(await authorized(request, env))) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   if (!env.DB) return new Response(JSON.stringify({ error: "Database unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
   if (request.method === "GET") {
     const result = await env.DB.prepare(`SELECT external_podcast_id,title,rss_url,provider_key,status,auth_status,last_rss_sync_at,last_analytics_sync_at,last_sync_error,created_at
