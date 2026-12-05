@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "yaml": "2.9.1",
-    "fast-xml-parser": "5.3.4"
+    "fast-xml-parser": "5.12.1"
   },
   "devDependencies": {
     "wrangler": "4.170.0"
