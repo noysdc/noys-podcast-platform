@@ -9,7 +9,7 @@ const entries = await readdir(root, { withFileTypes: true });
 let written = 0;
 const releaseLookup = new Map();
 
-async function enrichReleaseAsset(metadata) {
+async function enrichReleaseAsset(metadata, cachedAssets) {
   const audio = metadata.audio;
   if (!audio || typeof audio !== "object" || !audio.storage_key) return;
   const match = /^release:([^/]+)\/(.+)$/.exec(audio.storage_key);
@@ -21,6 +21,8 @@ async function enrichReleaseAsset(metadata) {
     audio.browser_download_url = `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(filename)}`;
   }
   if (audio.asset_api_url) return;
+  const cachedUrl = cachedAssets.get(audio.storage_key);
+  if (cachedUrl) { audio.asset_api_url = cachedUrl; return; }
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   if (!token) throw new Error("Release asset metadata lookup failed: GH_TOKEN is unavailable.");
   let release = releaseLookup.get(tag);
@@ -63,6 +65,14 @@ for (const entry of entries) {
     continue;
   }
 
+  const cachedAssets = new Map();
+  try {
+    const oldIndex = JSON.parse(await readFile(path.join(podcastDir, "episodes.json"), "utf8"));
+    for (const record of oldIndex.episodes || []) {
+      const audio = record.metadata?.audio;
+      if (audio?.storage_key && audio.asset_api_url) cachedAssets.set(audio.storage_key, audio.asset_api_url);
+    }
+  } catch {}
   const episodes = [];
   for (const file of files) {
     if (!file.isFile() || !file.name.toLowerCase().endsWith(".md") ||
@@ -77,7 +87,7 @@ for (const entry of entries) {
       if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
         throw new Error("Episode metadata must be a YAML mapping");
       }
-      await enrichReleaseAsset(metadata);
+      await enrichReleaseAsset(metadata, cachedAssets);
       episodes.push({ file: file.name, metadata });
     } catch (error) {
       if (String(error.message).startsWith("Release asset metadata lookup failed:")) throw error;
