@@ -98,10 +98,10 @@ export function validatePublicFeedUrl(raw) {
   let url;
   try { url = new URL(raw); } catch { throw new Error("RSS_URL_INVALID"); }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("RSS_URL_NOT_ALLOWED");
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || !host.includes(".") || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
-      host === "metadata.google.internal" || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
+      host === "metadata.google.internal" || host.endsWith(".nip.io") || host.endsWith(".sslip.io") || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
     throw new Error("RSS_HOST_NOT_ALLOWED");
   }
   url.hash = "";
