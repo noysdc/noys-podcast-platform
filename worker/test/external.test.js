@@ -38,6 +38,11 @@ test("RSS URL validation requires public HTTPS hostnames", () => {
     "https://[::1]/feed.xml",
     "https://[::ffff:127.0.0.1]/feed.xml",
     "https://localhost/feed.xml",
+    "https://localhost./feed.xml",
+    "https://intranet/feed.xml",
+    "https://metadata/feed.xml",
+    "https://127.0.0.1.nip.io/feed.xml",
+    "https://127.0.0.1.sslip.io/feed.xml",
     "https://metadata.google.internal/feed.xml",
     "https://user:pass@feeds.example.org/feed.xml",
     "https://feeds.example.org:8443/feed.xml"
