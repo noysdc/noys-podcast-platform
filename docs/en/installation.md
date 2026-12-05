@@ -44,13 +44,30 @@ npx wrangler secret put GITHUB_TOKEN
 
 Optional secrets:
 
-- `GITHUB_WRITE_TOKEN`: repository-scoped write access for Telegram administration features
+- `GITHUB_WRITE_TOKEN`: a token scoped to this repository with **Contents: Read and write** and **Actions: Read and write** permissions; used by Telegram administration and to trigger feed rebuilds
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token
 - `TELEGRAM_WEBHOOK_SECRET`: random webhook secret
 - `TELEGRAM_ADMIN_USER_ID` and `TELEGRAM_ADMIN_CHAT_ID`: authorized administrator identifiers
 - `EXTERNAL_ADMIN_TOKEN`: access token for external-feed administration routes
 
 Run `npx wrangler secret put NAME` for each secret and enter its value through the secure prompt. Never commit secrets to the repository.
+
+After configuring `show.json` and the Worker secrets, open **Actions** and manually run **Build podcast episode indexes** once. It creates `episodes.json` and `feed.xml`. Later changes to episode Markdown files or `show.json` rebuild these files automatically.
+
+### Register the Telegram webhook
+
+1. Open a private chat with your bot and send `/start`.
+2. Before setting the webhook, use the Bot API `getUpdates` response to find `message.from.id` and `message.chat.id`, then set `TELEGRAM_ADMIN_USER_ID` and `TELEGRAM_ADMIN_CHAT_ID`. If a webhook is already active, temporarily delete it first so `getUpdates` can be used.
+3. Set a strong random value for `TELEGRAM_WEBHOOK_SECRET`.
+4. Register the webhook at your Worker URL:
+
+```bash
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR_WEBHOOK_SECRET","allowed_updates":["message","callback_query"]}'
+```
+
+The URL and secret must exactly match the Worker configuration.
 
 ## 5. Configure GitHub Actions backups
 
