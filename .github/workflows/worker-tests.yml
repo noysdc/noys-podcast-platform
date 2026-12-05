@@ -12,6 +12,7 @@ on:
       - ".github/workflows/build-episode-index.yml"
       - ".github/workflows/publish-episode.yml"
       - ".github/workflows/worker-tests.yml"
+      - ".github/workflows/backup-d1.yml"
   pull_request:
     paths:
       - "worker/**"
@@ -21,6 +22,7 @@ on:
       - ".github/workflows/build-episode-index.yml"
       - ".github/workflows/publish-episode.yml"
       - ".github/workflows/worker-tests.yml"
+      - ".github/workflows/backup-d1.yml"
 
 # Tests never need to write to the repository. In particular, pull requests
 # must not receive contents: write permissions.
