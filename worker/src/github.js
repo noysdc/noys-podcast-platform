@@ -55,7 +55,7 @@ export async function getPodcastFeed(env, slug) {
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${root}/${slug}/feed.xml?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
   const response = await githubResponse(url, env, { Accept: "application/vnd.github.raw+json" });
   const content = await response.text();
-  if (!/^\\s*<\\?xml|^\\s*<rss\\b/i.test(content)) throw new Error(`Generated RSS feed is invalid for podcast ${slug}`);
+  if (!/^\s*<\?xml|^\s*<rss\b/i.test(content)) throw new Error(`Generated RSS feed is invalid for podcast ${slug}`);
   return { content, etag: response.headers.get("etag") || null };
 }
 
