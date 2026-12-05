@@ -22,11 +22,5 @@
   "itunes_type": "episodic",
   "explicit": false,
   "default_episode_type": "full",
-  "analytics": {
-    "store_raw_ip": false,
-    "unknown_app_key": "unknown",
-    "unknown_platform_key": "unknown",
-    "country_granularity": "country"
-  },
   "status": "active"
 }
