@@ -79,10 +79,25 @@ export default { async fetch(request,env) {
     if(!route)return new Response("Not Found",{status:404});
     const {show,episodes}=await podcastContext(env,route.slug);
     if(route.type==="feed"&&["GET","HEAD"].includes(request.method)) {
-      await syncPodcastRegistry(env.DB,show,episodes);
       const rss=buildRss(show,episodes,origin(env)||url.origin);
-      const response=new Response(request.method==="HEAD"?null:rss,{headers:{"content-type":"application/rss+xml; charset=utf-8","content-length":String(new TextEncoder().encode(rss).byteLength),"cache-control":"public, max-age=300","access-control-allow-origin":"*"}});
-      try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
+      const bytes=new TextEncoder().encode(rss);
+      const digest=await crypto.subtle.digest("SHA-256",bytes);
+      const etag='"'+[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("")+'"';
+      const baseHeaders={"content-type":"application/rss+xml; charset=utf-8","content-length":String(bytes.byteLength),
+        "cache-control":"public, max-age=300","access-control-allow-origin":"*","etag":etag};
+      const validators=(request.headers.get("if-none-match")||"").split(",").map(value=>value.trim());
+      if(request.method==="GET"&&(validators.includes("*")||validators.includes(etag))) {
+        const response=new Response(null,{status:304,headers:baseHeaders});
+        try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
+        return response;
+      }
+      if(request.method==="GET") {
+        try{await syncPodcastRegistry(env.DB,show,episodes);}catch(e){console.error("Podcast registry sync failed",e);}
+      }
+      const response=new Response(request.method==="HEAD"?null:rss,{headers:baseHeaders});
+      if(request.method==="GET") {
+        try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
+      }
       return response;
     }
     if(route.type==="chapters"&&request.method==="GET") {
@@ -103,14 +118,14 @@ export default { async fetch(request,env) {
     if(route.type==="audio"&&["GET","HEAD"].includes(request.method)) {
       const episode=episodes.find(ep=>ep.episode_id===route.episodeId);
       if(!episode)return new Response("Episode not found",{status:404});
-      await ensurePodcastEpisodeRegistered(env.DB,show,episode);
+      if(request.method==="GET") await ensurePodcastEpisodeRegistered(env.DB,show,episode);
       const classification=classifyAgent(request.headers.get("user-agent")||"");
       let response;
       try{response=await serveAudio(request,env,episode);}catch(error){
-        try{await recordAudioRequest(env,request,show.podcast_id,episode.episode_id,new Response(null,{status:502}),classification);}catch(e){console.error("Analytics write failed",e);}
+        if(request.method==="GET") try{await recordAudioRequest(env,request,show.podcast_id,episode.episode_id,new Response(null,{status:502}),classification);}catch(e){console.error("Analytics write failed",e);}
         console.error("Audio storage request failed",error);return new Response("Audio storage error",{status:502});
       }
-      try{await recordAudioRequest(env,request,show.podcast_id,episode.episode_id,response,classification);}catch(e){console.error("Audio analytics write failed",e);}
+      if(request.method==="GET") try{await recordAudioRequest(env,request,show.podcast_id,episode.episode_id,response,classification);}catch(e){console.error("Audio analytics write failed",e);}
       return response;
     }
     if(route.type==="episode"&&request.method==="GET") {
