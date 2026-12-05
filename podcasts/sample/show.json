@@ -1,0 +1,32 @@
+{
+  "podcast_id": "sample-podcast",
+  "slug": "sample",
+  "title": "Sample Podcast",
+  "subtitle": "A sample podcast description",
+  "description": "Replace this text with your podcast description.",
+  "language": "en-US",
+  "author": "Podcast Creator",
+  "owner_name": "Podcast Creator",
+  "owner_email": "",
+  "website_url": "https://example.com",
+  "feed_url": "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/sample/feed.xml",
+  "image_url": "https://example.com/cover.jpg",
+  "copyright": "Copyright Podcast Creator",
+  "category": [
+    {
+      "name": "Society & Culture",
+      "subcategory": "Documentary"
+    }
+  ],
+  "keywords": [],
+  "itunes_type": "episodic",
+  "explicit": false,
+  "default_episode_type": "full",
+  "analytics": {
+    "store_raw_ip": false,
+    "unknown_app_key": "unknown",
+    "unknown_platform_key": "unknown",
+    "country_granularity": "country"
+  },
+  "status": "active"
+}
