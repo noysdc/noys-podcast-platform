@@ -1,6 +1,5 @@
-import { getPodcastConfig, validatePodcastSlug } from "./github.js";
-import { loadEpisodes, syncPodcastRegistry, ensurePodcastEpisodeRegistered } from "./episodes.js";
-import { buildRss } from "./rss.js";
+import { getPodcastConfig, getPodcastFeed, validatePodcastSlug } from "./github.js";
+import { loadEpisodes, ensurePodcastRegistered, ensurePodcastEpisodeRegistered } from "./episodes.js";
 import { classifyAgent, recordAudioRequest, recordFeedRequest } from "./analytics.js";
 import { serveAudio } from "./audio.js";
 import { handleExternalPodcastAdmin } from "./external.js";
@@ -12,18 +11,36 @@ const json=(data,status=200)=>new Response(JSON.stringify(data,null,2),{status,h
 const origin=env=>(env.PUBLIC_ORIGIN||"").replace(/\/$/,"");
 const primary=env=>env.PRIMARY_PODCAST_SLUG||"sample";
 const isolatePodcastCache = new Map();
+const isolateShowCache = new Map();
+const isolateFeedCache = new Map();
 const CACHE_TTL_MS = 60_000;
-async function podcastContext(env,slug) {
+async function podcastShow(env,slug) {
   validatePodcastSlug(slug);
+  const now = Date.now();
+  const cached = isolateShowCache.get(slug);
+  if (cached && cached.expiresAt > now) return cached.value;
+  const show = await getPodcastConfig(env,slug);
+  if (["archived","paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
+  if (show.status && !["active","paused","archived"].includes(show.status)) throw new Error("Invalid podcast status.");
+  isolateShowCache.set(slug,{value:show,expiresAt:now+CACHE_TTL_MS});
+  return show;
+}
+async function podcastFeed(env,slug) {
+  const now = Date.now();
+  const cached = isolateFeedCache.get(slug);
+  if (cached && cached.expiresAt > now) return cached.value;
+  const value = await getPodcastFeed(env,slug);
+  isolateFeedCache.set(slug,{value,expiresAt:now+CACHE_TTL_MS});
+  return value;
+}
+async function podcastContext(env,slug) {
   const now = Date.now();
   const local = isolatePodcastCache.get(slug);
   if (local && local.expiresAt > now) return local.value;
   const cache=globalThis.caches?.default;
   const cacheKey=new Request(`https://podcast-platform-internal-cache.local/podcast-context-v3/${slug}`);
   if(cache){const cached=await cache.match(cacheKey);if(cached){const value=await cached.json();isolatePodcastCache.set(slug,{value,expiresAt:now+CACHE_TTL_MS});return value;}}
-  const show=await getPodcastConfig(env,slug);
-  if (["archived","paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
-  if (show.status && !["active","paused","archived"].includes(show.status)) throw new Error("Invalid podcast status.");
+  const show=await podcastShow(env,slug);
   const episodes=await loadEpisodes(env,show);
   const value={show,episodes};
   isolatePodcastCache.set(slug,{value,expiresAt:now+CACHE_TTL_MS});
@@ -77,29 +94,30 @@ export default { async fetch(request,env) {
     const route=routeFor(url.pathname,env);
     if(route?.type==="root") return json({name:"Podcast Platform",architecture:"multi-podcast",primaryPodcast:primary(env),routes:["/{podcast-slug}/feed.xml","/{podcast-slug}/audio/{episode-id}","/{podcast-slug}/e/{episode-id}","/{podcast-slug}/chapters/{episode-id}.json","/feed.xml (primary alias)","/health"]});
     if(!route)return new Response("Not Found",{status:404});
-    const {show,episodes}=await podcastContext(env,route.slug);
     if(route.type==="feed"&&["GET","HEAD"].includes(request.method)) {
-      const rss=buildRss(show,episodes,origin(env)||url.origin);
-      const bytes=new TextEncoder().encode(rss);
-      const digest=await crypto.subtle.digest("SHA-256",bytes);
-      const etag='"'+[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("")+'"';
-      const baseHeaders={"content-type":"application/rss+xml; charset=utf-8","content-length":String(bytes.byteLength),
+      const show=await podcastShow(env,route.slug);
+      const {content:rss,etag:sourceEtag}=await podcastFeed(env,route.slug);
+      const digest=sourceEtag || '"' + [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rss)))].map(byte=>byte.toString(16).padStart(2,"0")).join("") + '"' ;
+      const etag=digest.startsWith('"')||digest.startsWith("W/")?digest:'"' + digest + '"' ;
+      const bytesLength=new TextEncoder().encode(rss).byteLength;
+      const headers={"content-type":"application/rss+xml; charset=utf-8","content-length":String(bytesLength),
         "cache-control":"public, max-age=300","access-control-allow-origin":"*","etag":etag};
+      if(request.method==="GET") {
+        try{await ensurePodcastRegistered(env.DB,show);}catch(e){console.error("Podcast registration failed",e);}
+      }
       const validators=(request.headers.get("if-none-match")||"").split(",").map(value=>value.trim());
       if(request.method==="GET"&&(validators.includes("*")||validators.includes(etag))) {
-        const response=new Response(null,{status:304,headers:baseHeaders});
+        const response=new Response(null,{status:304,headers});
         try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
         return response;
       }
-      if(request.method==="GET") {
-        try{await syncPodcastRegistry(env.DB,show,episodes);}catch(e){console.error("Podcast registry sync failed",e);}
-      }
-      const response=new Response(request.method==="HEAD"?null:rss,{headers:baseHeaders});
+      const response=new Response(request.method==="HEAD"?null:rss,{headers});
       if(request.method==="GET") {
         try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
       }
       return response;
     }
+    const {show,episodes}=await podcastContext(env,route.slug);
     if(route.type==="chapters"&&request.method==="GET") {
       const ep=episodes.find(x=>x.episode_id===route.episodeId);
       const items=ep?.chapters?.items;
