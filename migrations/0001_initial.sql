@@ -1,4 +1,4 @@
--- Podcast Platform Podcast RSS — multi-podcast D1 schema
+-- Podcast Platform — multi-podcast D1 schema
 -- One shared database; all analytics and episode identities are scoped by podcast_id.
 -- Daily aggregates only. Never store raw IP addresses or listener fingerprints.
 PRAGMA foreign_keys = ON;
