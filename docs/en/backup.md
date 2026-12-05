@@ -1,23 +1,36 @@
-# Backup and recovery
+# Database backup and recovery
 
-Source code and podcast text metadata are stored in GitHub. Operational data lives in Cloudflare D1 and should be exported to SQL regularly.
+Code and podcast metadata are stored in GitHub; operational data lives in Cloudflare D1. The backup workflow encrypts each SQL export with **age** before uploading it.
 
-The backup workflow requires a Cloudflare API token and account ID. Store these values only as GitHub Actions secrets.
+## Initial setup
+
+1. Install age on a secure computer.
+2. Generate an age key pair and obtain its public recipient.
+3. Save the public recipient as the GitHub repository variable `BACKUP_AGE_RECIPIENT`.
+4. Set the database name in the `D1_DATABASE_NAME` repository variable.
+5. Save `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as GitHub Actions secrets.
+6. Run **Backup D1 database** manually or wait for its weekly schedule.
+
+Only the encrypted `.sql.age` file is uploaded, and the artifact expires after 7 days. If the recipient variable is missing, the workflow stops rather than uploading a plaintext backup. Never put the age private identity in the repository or GitHub; keep it offline in a secure location.
 
 ## Recovery
 
-1. Download the required workflow artifact and extract the ZIP file.
-2. Place `podcast-d1.sql` in a `backup` directory at the repository root.
-3. Preferably create a new, empty D1 database so that an existing destination is not overwritten accidentally.
-4. Update the database name and ID in `worker/wrangler.toml` to match the new destination.
+1. Download the artifact from a successful workflow run and extract its ZIP archive.
+2. Decrypt the file using your private age identity:
+
+   ```bash
+   age --decrypt --identity /path/to/your-age-identity.txt --output podcast-d1.sql podcast-d1.sql.age
+   ```
+
+3. Prefer creating a new, empty D1 database so existing destination data is not overwritten unexpectedly.
+4. Update the database name and ID in `worker/wrangler.toml` to match the destination.
 5. From the repository root, run:
 
    ```bash
-   npx wrangler d1 execute podcast-platform-db --remote --config worker/wrangler.toml --file backup/podcast-d1.sql --yes
+   npx wrangler d1 execute podcast-platform-db --remote --config worker/wrangler.toml --file podcast-d1.sql --yes
    ```
 
-   If you changed the database name, replace `podcast-platform-db` with the new name.
-6. Verify tables, indexes, and core records.
+6. Verify the tables, indexes, and essential data.
 7. Test service health, the RSS feed, and an audio HEAD request.
 
-Restoration can overwrite destination data. Do not treat this guide as a verified operational procedure until an independent restore test has passed on a test database.
+**Important:** A restore against an independent Cloudflare account and test database has not yet been operationally verified. Perform a restore drill before relying on backups.
