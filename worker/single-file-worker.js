@@ -27,8 +27,8 @@ function validatePodcastSlug(slug) {
 async function repositoryFileJson(env, path) {
   if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is required for authenticated GitHub reads.");
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}?ref=${encodeURIComponent(env.GITHUB_BRANCH || "main")}`;
-  const item = await githubJson(url, env);
-  return JSON.parse(decodeContent(item.content));
+  const response = await githubResponse(url, env, { Accept: "application/vnd.github.raw+json" });
+  return JSON.parse(await response.text());
 }
 async function getPodcastConfig(env, slug) {
   validatePodcastSlug(slug);
