@@ -42,6 +42,7 @@ test("feed route serves a prebuilt RSS document with ETag and does not write on 
             return {
               async first() {
                 databaseCalls.push({ type: "first", sql, values });
+                if (sql.includes("FROM redirects")) return null;
                 return { found: 1 };
               },
               async run() { databaseCalls.push({ type: "run", sql, values }); }
