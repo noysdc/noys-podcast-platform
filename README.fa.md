@@ -242,7 +242,7 @@ npx wrangler deploy
 
 ## استقرار روی Cloudflare و عملیات زمان‌بندی‌شده
 
-برای استقرار، از بخش **Actions → Deploy Podcast Platform to Cloudflare** ورک‌فلو را دستی اجرا کن. پیش از اجرای اول، این Secrets را در تنظیمات مخزن GitHub ثبت کن:
+برای استقرار اولیه، از بخش **Actions → Deploy Podcast Platform to Cloudflare** ورک‌فلو را دستی اجرا کن. پس از ثبت Secrets و استقرار موفق، تغییرات بعدی در کد Worker و migrationها به‌صورت خودکار روی Cloudflare مستقر می‌شوند. پیش از اجرای اول، این Secrets را در تنظیمات مخزن GitHub ثبت کن:
 
 - `CLOUDFLARE_API_TOKEN`: توکن حساب Cloudflare با دسترسی‌های Workers Scripts: Edit، D1: Edit و Account Settings: Read.
 - `CLOUDFLARE_ACCOUNT_ID`: شناسه حساب Cloudflare.
