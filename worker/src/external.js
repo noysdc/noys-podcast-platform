@@ -64,7 +64,7 @@ export function parseFeed(xml) {
   const description = firstText(channel?.description, channel?.["itunes:summary"], atom?.subtitle, atom?.description);
   const siteUrl = firstText(channel?.link, atomLink(atom?.link, "alternate"));
   const items = channel ? asArray(channel.item) : asArray(atom.entry);
-  const episodes = items.map(item => {
+  const episodes = items.slice(0, 5000).map(item => {
     const link = firstText(item.link?.["@_href"], item.link, atomLink(item.link, "alternate"));
     const itemTitle = firstText(item.title, "Untitled episode");
     const publishedAt = safeDate(firstText(item.pubDate, item["dc:date"], item.published, item.updated));
@@ -98,10 +98,11 @@ export function validatePublicFeedUrl(raw) {
   let url;
   try { url = new URL(raw); } catch { throw new Error("RSS_URL_INVALID"); }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("RSS_URL_NOT_ALLOWED");
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || !host.includes(".") || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
-      host === "metadata.google.internal" || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
+      host === "metadata.google.internal" || host.endsWith(".nip.io") || host.endsWith(".sslip.io") ||
+      /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
     throw new Error("RSS_HOST_NOT_ALLOWED");
   }
   url.hash = "";
@@ -220,17 +221,20 @@ export async function ingestExternalRss(db, rawUrl) {
   }
 }
 
-function authorized(request, env) {
+async function authorized(request, env) {
   const expected = env.EXTERNAL_ADMIN_TOKEN || "";
   const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!expected || supplied.length !== expected.length) return false;
+  if (!expected) return false;
+  const encoder = new TextEncoder();
+  const expectedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(expected)));
+  const suppliedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(supplied)));
   let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  for (let i = 0; i < expectedHash.length; i++) diff |= expectedHash[i] ^ suppliedHash[i];
   return diff === 0;
 }
 
 export async function handleExternalPodcastAdmin(request, env) {
-  if (!authorized(request, env)) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!(await authorized(request, env))) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   if (!env.DB) return new Response(JSON.stringify({ error: "Database unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
   if (request.method === "GET") {
     const result = await env.DB.prepare(`SELECT external_podcast_id,title,rss_url,provider_key,status,auth_status,last_rss_sync_at,last_analytics_sync_at,last_sync_error,created_at
