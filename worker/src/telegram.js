@@ -38,7 +38,7 @@ async function githubGet(env, path) {
   if (Array.isArray(item)) return item;
   return { sha: item.sha, content: decodeBase64(item.content), path: item.path };
 }
-async function githubWrite(env, path, content, message, sha = null) {
+async function githubWrite(env, path, content, message, sha = null, refreshIndex = true) {
   const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/contents/${path}`;
   const response = await fetch(url, {
     method: "PUT",
@@ -50,7 +50,35 @@ async function githubWrite(env, path, content, message, sha = null) {
   });
   if (response.status === 409 || response.status === 422) throw new Error("CONFLICT");
   if (!response.ok) throw new Error(`GitHub write failed (${response.status}). Check the write token permissions.`);
-  return response.json();
+  const result = await response.json();
+  const match = refreshIndex && path.match(/^podcasts\/([a-z0-9][a-z0-9-]{0,79})\/episodes\/[^/]+\.md$/);
+  if (match) await refreshEpisodeIndex(env, match[1]);
+  return result;
+}
+async function refreshEpisodeIndex(env, slug) {
+  const directoryPath = `${root(env)}/${slug}/episodes`;
+  const items = await githubGet(env, directoryPath);
+  if (!Array.isArray(items)) throw new Error("Episode directory is unavailable while rebuilding its index.");
+  const files = items.filter(item => item.type === "file" && item.name.toLowerCase().endsWith(".md") && item.name.toLowerCase() !== "readme.md" && !item.name.startsWith("_"));
+  const episodes = [];
+  for (const item of files) {
+    try {
+      const file = await githubGet(env, item.path);
+      const { metadata } = parseDocument(file.content);
+      if (metadata.audio?.storage_key && !metadata.audio.browser_download_url) {
+        const release = /^release:([^/]+)\/(.+)$/.exec(metadata.audio.storage_key);
+        if (release) metadata.audio.browser_download_url = `https://github.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/download/${encodeURIComponent(release[1])}/${encodeURIComponent(release[2])}`;
+      }
+      episodes.push({ file: item.name, metadata });
+    } catch (error) {
+      console.warn("Skipping invalid episode while rebuilding index", item.name, String(error.message || error));
+    }
+  }
+  episodes.sort((a, b) => String(b.metadata.published_at || "").localeCompare(String(a.metadata.published_at || "")));
+  const indexPath = `${root(env)}/${slug}/episodes.json`;
+  let sha = null;
+  try { sha = (await githubGet(env, indexPath)).sha; } catch {}
+  await githubWrite(env, indexPath, JSON.stringify({ version: 1, podcast_slug: slug, episodes }, null, 2) + "\n", "Telegram: rebuild episode index", sha, false);
 }
 function parseDocument(source) {
   if (!source.startsWith("---\n")) throw new Error("ساختار فایل Markdown معتبر نیست.");
@@ -486,13 +514,14 @@ async function importIncomingBatch(env, chatId, rawUrl, offset = 0) {
     };
     const body = "\n\n## متن اپیزود\n\n[متن اپیزود پس از انتقال صوت و آماده‌سازی تکمیل شود.]\n";
     try {
-      await githubWrite(env, `${root(env)}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft");
+      await githubWrite(env, `${root(env)}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft", null, false);
       created++; knownGuids.add(episode.guid);
     } catch (error) {
       if (error.message === "CONFLICT") skipped++;
       else throw error;
     }
   }
+  if (created > 0) await refreshEpisodeIndex(env, show.slug);
   const nextOffset = offset + batch.length;
   const more = nextOffset < feed.episodes.length;
   if (more) await saveSession(env, chatId, "incoming_import_next", { url: finalUrl, offset: nextOffset });
