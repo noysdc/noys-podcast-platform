@@ -16,7 +16,7 @@ jobs:
       - name: Configure Git for SHA-256 repository
         run: git config --global init.defaultObjectFormat sha256
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
