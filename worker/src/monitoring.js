@@ -64,7 +64,7 @@ export async function runScheduledChecks(env) {
       signal: AbortSignal.timeout(15000)
     });
     const body = response.ok ? await response.text() : "";
-    const valid = response.ok && /<rss\\b|<feed\\b/i.test(body);
+    const valid = response.ok && /<rss\b|<feed\b/i.test(body);
     await record(env, podcastId, "rss", `${origin}/${slug}/feed.xml`, valid ? "ok" : "error",
       valid ? `HTTP ${response.status}; feed document detected.` : `Feed check failed with HTTP ${response.status}.`);
     if (!valid) issues.push(`فید RSS پاسخ معتبر نداد (HTTP ${response.status}).`);
