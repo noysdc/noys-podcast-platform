@@ -717,3 +717,23 @@ export async function handleTelegramWebhook(request, env) {
     return json({ ok: false }, 200);
   }
 }
+
+
+export async function sendScheduledAnalyticsReport(env, days = 1) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ADMIN_CHAT_ID) {
+    throw new Error("TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is not configured.");
+  }
+  const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
+  const message = formatAnalyticsMessage(report, days);
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: env.TELEGRAM_ADMIN_CHAT_ID,
+      text: message,
+      disable_web_page_preview: true
+    })
+  });
+  if (!response.ok) throw new Error(`Telegram report delivery failed (HTTP ${response.status}).`);
+  return { ok: true, days };
+}
