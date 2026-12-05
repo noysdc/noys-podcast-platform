@@ -64,7 +64,7 @@ export function parseFeed(xml) {
   const description = firstText(channel?.description, channel?.["itunes:summary"], atom?.subtitle, atom?.description);
   const siteUrl = firstText(channel?.link, atomLink(atom?.link, "alternate"));
   const items = channel ? asArray(channel.item) : asArray(atom.entry);
-  const episodes = items.slice(0, 5000).map(item => {
+  const episodes = items.map(item => {
     const link = firstText(item.link?.["@_href"], item.link, atomLink(item.link, "alternate"));
     const itemTitle = firstText(item.title, "Untitled episode");
     const publishedAt = safeDate(firstText(item.pubDate, item["dc:date"], item.published, item.updated));
