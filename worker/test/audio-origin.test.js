@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getReleaseAsset } from "../src/github.js";
 
-const env = { GITHUB_OWNER: "noysdc", GITHUB_REPO: "podcast-platform" };
+const env = { GITHUB_OWNER: "example-owner", GITHUB_REPO: "sample-podcast-repository" };
 
 function mockReleaseFetch(assetResponse) {
   const calls = [];
