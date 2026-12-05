@@ -23,17 +23,13 @@ Create a Cloudflare D1 database. Put its name and ID in the `d1_databases` secti
 
 ## 3. Apply migrations
 
-From the `worker` directory, apply all five files in order to a new database:
+From the `worker` directory, run this command against a new database:
 
 ```bash
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0001_initial.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0002_external_analytics.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0003_external_episodes.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0004_telegram_bot.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0005_redirect_safety.sql
+npx wrangler d1 migrations apply podcast-platform-db --remote
 ```
 
-Replace `podcast-platform-db` with your actual `database_name`. Run each migration only once. For an existing database, first verify which migrations have already been applied.
+The `podcast-platform-db` name must match `database_name` in the config file. Wrangler applies migration files in order from the configured `migrations_dir` and records which migrations have run. Do not run this against an existing database without first checking its migration history.
 
 ## 4. Configure Worker secrets
 
