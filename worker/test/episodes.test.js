@@ -105,3 +105,10 @@ test("chapter timestamps must start at zero and remain within audio duration", (
   const invalid = { ...valid, chapters: { items: [{ title: "Not zero", start_seconds: 5 }] } };
   assert.throws(() => validateEpisodeMetadata(invalid, show), /first chapter must start at zero/);
 });
+
+test("front matter parser accepts UTF-8 BOM and Windows CRLF files", () => {
+  const source = "\uFEFF---\r\ntitle: Windows file\r\nstatus: draft\r\n---\r\nBody";
+  const parsed = parseEpisode(source);
+  assert.equal(parsed.title, "Windows file");
+  assert.equal(parsed.status, "draft");
+});
