@@ -49,7 +49,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$EPISODE_MARKDOWN_PATH" podcasts/**/episodes.json
+          git add -- "$EPISODE_MARKDOWN_PATH" podcasts/*/episodes.json
           git diff --cached --quiet && { echo "No episode metadata changes were generated."; exit 1; }
           git commit -m "Update podcast episode metadata"
           git push origin main
