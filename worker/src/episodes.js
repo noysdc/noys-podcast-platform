@@ -6,7 +6,7 @@ const EPISODE_TYPES = new Set(["full", "trailer", "bonus"]);
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 export function parseEpisode(source) {
-  if (typeof source === "string") source = source.replace(/^\\uFEFF/, "").replace(/\\r\\n?/g, "\\n");
+  if (typeof source === "string") source = (source.charCodeAt(0) === 0xFEFF ? source.slice(1) : source).replace(/\r\n?/g, "\n");
   if (typeof source !== "string" || !source.startsWith("---\n")) {
     throw new Error("Episode file is missing YAML front matter.");
   }
