@@ -1,0 +1,23 @@
+name = "podcast-platform-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+GITHUB_OWNER = "YOUR_GITHUB_USERNAME"
+GITHUB_REPO = "YOUR_GITHUB_REPOSITORY"
+GITHUB_BRANCH = "main"
+PODCASTS_PATH = "podcasts"
+PRIMARY_PODCAST_SLUG = "sample"
+ANALYTICS_TIME_ZONE = "UTC"
+PUBLIC_ORIGIN = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "podcast-platform-db"
+database_id = "REPLACE-WITH-YOUR-D1-DATABASE-ID"
+
+# Configure GITHUB_TOKEN as a Worker secret. Never put credentials in this file.
+
+[triggers]
+crons = ["0 */6 * * *"]
