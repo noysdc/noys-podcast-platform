@@ -16,18 +16,18 @@ function fakeDb() {
   };
 }
 
-const show = { podcast_id: "Podcast Platform", slug: "Podcast Platform", title: "Podcast Platform" };
+const show = { podcast_id: "sample", slug: "sample", title: "Podcast Platform" };
 const publishedEpisode = {
   episode_id: "episode-001",
-  podcast_id: "Podcast Platform",
-  guid: "urn:Podcast Platform:episode-001",
+  podcast_id: "sample",
+  guid: "urn:sample:episode-001",
   title: "Test episode",
   description: "Test description",
   status: "published",
   published_at: "2026-01-01T10:00:00Z",
   duration_seconds: 90,
   audio: {
-    path: "/Podcast Platform/audio/episode-001",
+    path: "/sample/audio/episode-001",
     storage_key: "release:v1/episode.mp3",
     length_bytes: 1234,
     mime_type: "audio/mpeg"
@@ -79,7 +79,7 @@ test("draft and archived episodes are ignored without generated technical metada
 test("published episodes with verified audio metadata are accepted", () => {
   const result = validateEpisodeMetadata(publishedEpisode, show, Date.parse("2026-02-01T00:00:00Z"));
   assert.equal(result.episode_id, "episode-001");
-  assert.equal(result.podcast_id, "Podcast Platform");
+  assert.equal(result.podcast_id, "sample");
 });
 
 test("scheduled episodes remain hidden until their publication time", () => {
@@ -89,7 +89,7 @@ test("scheduled episodes remain hidden until their publication time", () => {
 });
 
 test("episode metadata rejects mismatched stable audio routes", () => {
-  const invalid = { ...publishedEpisode, audio: { ...publishedEpisode.audio, path: "/Podcast Platform/audio/wrong-id" } };
+  const invalid = { ...publishedEpisode, audio: { ...publishedEpisode.audio, path: "/sample/audio/wrong-id" } };
   assert.throws(() => validateEpisodeMetadata(invalid, show), /Invalid stable audio path/);
 });
 
