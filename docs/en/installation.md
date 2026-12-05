@@ -48,7 +48,7 @@ Optional secrets:
 - `TELEGRAM_BOT_TOKEN`: Telegram bot token
 - `TELEGRAM_WEBHOOK_SECRET`: random webhook secret
 - `TELEGRAM_ADMIN_USER_ID` and `TELEGRAM_ADMIN_CHAT_ID`: authorized administrator identifiers
-- `EXTERNAL_ADMIN_TOKEN`: access token for external-feed administration routes
+- `EXTERNAL_ADMIN_TOKEN`: a random secret of at least 32 bytes for external-feed administration. Only import feeds from sources you trust, and configure an edge rate limit for this route in Cloudflare.
 
 Run `npx wrangler secret put NAME` for each secret and enter its value through the secure prompt. Never commit secrets to the repository.
 
