@@ -2,6 +2,10 @@
 
 [فارسی](README.fa.md) · [Project home](README.md)
 
+**Creator website:** https://noysdc.ir  
+**Podcast on Castbox:** https://castbox.fm/ch/7361321
+
+
 # Podcast Hosting Platform
 
 **A free and open-source platform for hosting, managing, and publishing podcasts on infrastructure that you deploy and control.**
@@ -132,30 +136,166 @@ GitHub Actions needs permission to read and update repository files for episode 
 
 ## Install on your own accounts
 
-The complete step-by-step guide is in [Installation (English)](docs/en/installation.md). At a high level:
+This platform is deployed to GitHub and Cloudflare accounts that you control. Forking creates an independent copy; you then replace the sample configuration with your own podcast details. Anyone who copies the repository may adapt the code, routes, appearance, and features to their needs. The MIT License permits use, modification, and redistribution subject to its terms.
 
-1. Fork this repository or create an independent copy in your GitHub account.
-2. Copy `podcasts/sample` for your show and complete `show.json`.
-3. Create a Cloudflare Worker and a D1 database in your own Cloudflare account.
-4. Update `GITHUB_OWNER`, `GITHUB_REPO`, `PRIMARY_PODCAST_SLUG`, and `PUBLIC_ORIGIN` in `worker/wrangler.toml`.
-5. Replace `database_name` and `database_id` with your own D1 details.
-6. Set `feed_url` in `podcasts/{slug}/show.json` to your final feed URL. Its domain must match `PUBLIC_ORIGIN`.
-7. Apply database migrations and configure the required secrets.
-8. Install dependencies, run tests, and deploy the Worker.
-9. Check the health endpoint, RSS feed, and an audio HEAD request.
+### Prerequisites
 
-Basic commands from the `worker` directory:
+- A GitHub account and a Cloudflare account with Workers and D1 access
+- Node.js 22 and Wrangler 4
+- Git to clone and manage the repository
+- A Telegram bot only if you want Telegram administration
+
+### Step 1 — Fork and prepare the repository
+
+1. Click **Fork** on GitHub to create a copy under your account.
+2. Clone your fork:
 
 ```bash
+git clone https://github.com/YOUR-GITHUB-USERNAME/YOUR-REPOSITORY.git
+cd YOUR-REPOSITORY
+```
+
+3. Open **Actions** in your fork and enable workflows if GitHub prompts you.
+4. Copy `podcasts/sample` to a new directory for your show, for example `podcasts/my-show`. The slug may contain lowercase English letters, digits, and hyphens only.
+5. Remove the sample directory after creating your own show directory so sample data cannot be mistaken for real episodes.
+
+### Step 2 — Configure your podcast metadata
+
+Edit `podcasts/my-show/show.json` and replace the sample values:
+
+| Field | Purpose |
+| --- | --- |
+| `podcast_id` | A stable, unique podcast identifier; do not change it after publishing |
+| `slug` | Must exactly match the directory name, e.g. `my-show` |
+| `title` and `subtitle` | Podcast title and subtitle |
+| `description` | Public podcast description |
+| `language` | Content language, e.g. `en-US` |
+| `author` and `owner_name` | Creator and owner names |
+| `owner_email` | Owner email; some directories use it for ownership verification |
+| `image_url` | HTTPS URL for square cover artwork |
+| `website_url` | Your website or podcast page |
+| `category` | A valid podcast directory category |
+| `feed_url` | Full RSS feed URL; finalize it after choosing the Worker domain |
+
+Do not casually change `podcast_id` or `slug` after publishing; doing so can affect feed identity and how podcast apps recognize episodes.
+
+### Step 3 — Create a Cloudflare D1 database
+
+From the repository's `worker` directory, log in and create your database:
+
+```bash
+cd worker
 npm install
-npm test
+npx wrangler login
+npx wrangler d1 create podcast-platform-db
+```
+
+The last command prints a unique `database_id`. Keep it; the sample ID in the repository is not valid for your account.
+
+### Step 4 — Configure the Worker and D1 binding
+
+Edit `worker/wrangler.toml` and replace the placeholders:
+
+```toml
+[vars]
+GITHUB_OWNER = "YOUR_GITHUB_USERNAME"
+GITHUB_REPO = "YOUR_REPOSITORY"
+GITHUB_BRANCH = "main"
+PODCASTS_PATH = "podcasts"
+PRIMARY_PODCAST_SLUG = "my-show"
+ANALYTICS_TIME_ZONE = "UTC"
+PUBLIC_ORIGIN = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "podcast-platform-db"
+database_id = "YOUR_REAL_D1_DATABASE_ID"
+migrations_dir = "../migrations"
+```
+
+- `GITHUB_OWNER`: GitHub username or organization that owns the fork
+- `GITHUB_REPO`: your fork's repository name
+- `PRIMARY_PODCAST_SLUG`: the slug of your primary show
+- `PUBLIC_ORIGIN`: Worker domain root only, with no feed path or trailing slash
+- `database_id`: the ID Cloudflare returned when you created D1
+
+Then set `feed_url` in your show's `show.json` to the final domain, for example:
+
+```json
+"feed_url": "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/my-show/feed.xml"
+```
+
+The domain in `feed_url` must match `PUBLIC_ORIGIN`. If you later attach a custom domain, update both values.
+
+### Step 5 — Apply D1 migrations
+
+From the `worker` directory, run:
+
+```bash
 npx wrangler d1 migrations apply podcast-platform-db --remote
+```
+
+The database name in the command must exactly match `database_name` in your config. Do not run this against an existing database without checking its migration history first.
+
+### Step 6 — Create and configure a GitHub token
+
+The Worker uses the GitHub API to read podcast settings and generated episode indexes. Create a fine-grained personal access token:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens**
+2. Set repository access to **Only select repositories** and select only your fork.
+3. Under Repository permissions, grant **Contents: Read-only**.
+4. Copy the token; GitHub normally displays its full value only once.
+
+From the `worker` directory, run the following command and enter the token through the secure prompt:
+
+```bash
+npx wrangler secret put GITHUB_TOKEN
+```
+
+For Telegram administration, create a separate token with only the permissions required by that feature and store it as `GITHUB_WRITE_TOKEN`. See the [installation guide](docs/en/installation.md) for details.
+
+**Never put tokens in `wrangler.toml`, JSON files, source code, or commits.** Use Wrangler Secrets.
+
+### Step 7 — Build the feed and deploy
+
+In your GitHub repository, open **Actions → Build podcast episode indexes → Run workflow** and run it manually once. This workflow generates `episodes.json` and `feed.xml`. Later changes to episode files or `show.json` trigger a rebuild automatically.
+
+Then, from the `worker` directory, run:
+
+```bash
+npm test
 npx wrangler deploy
 ```
 
-The database name in the migration command must match your actual `database_name` configuration. The sample D1 ID in the config is not valid for your account; replace it with your real database ID.
+Cloudflare prints your Worker URL. If you own a custom domain, attach it under **Workers & Pages → Worker → Settings → Domains & Routes**. If the domain changes, update `PUBLIC_ORIGIN` and `feed_url`, then deploy the Worker again.
 
-**Never put tokens, webhook secrets, or private identifiers in repository files.** Use Cloudflare secrets and GitHub Actions secrets for sensitive values.
+### Step 8 — Configure optional secrets
+
+Add each secret separately using `npx wrangler secret put NAME`:
+
+| Secret | When needed |
+| --- | --- |
+| `GITHUB_TOKEN` | Required; read-only GitHub token |
+| `GITHUB_WRITE_TOKEN` | For write operations and Telegram administration |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot only |
+| `TELEGRAM_WEBHOOK_SECRET` | Telegram webhook validation only |
+| `TELEGRAM_ADMIN_USER_ID` | Numeric ID of the authorized administrator |
+| `TELEGRAM_ADMIN_CHAT_ID` | Numeric ID of the administrator's private chat |
+| `EXTERNAL_ADMIN_TOKEN` | Optional; random token of at least 32 bytes for external-feed administration |
+
+Enable external-feed administration only if you need it. Configure a Cloudflare edge rate limit for `/admin/external-podcasts`, and only import URLs from sources you trust. Hostname validation alone cannot guarantee protection against DNS rebinding.
+
+### Step 9 — Verify the installation
+
+After deployment, open these routes:
+
+- `https://YOUR-WORKER/health`: should return `ok`. `configuration_required` means the D1, GitHub, or public-domain configuration is incomplete.
+- `https://YOUR-WORKER/my-show/feed.xml`: your podcast RSS feed.
+- `https://YOUR-WORKER/my-show/audio/EPISODE-ID`: the audio route after an episode is published.
+
+Also test an audio HEAD request. See the [installation guide](docs/en/installation.md) for further details.
+
+## Repository structure
 
 ## Repository structure
 
