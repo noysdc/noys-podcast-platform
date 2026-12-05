@@ -1,0 +1,15 @@
+# Backup and recovery
+
+Source code and podcast text metadata are stored in GitHub. Operational data lives in Cloudflare D1 and should be exported to SQL regularly.
+
+The backup workflow requires a Cloudflare API token and account ID. Store these values only as GitHub Actions secrets.
+
+## Recovery
+
+1. Download the required SQL artifact from the workflow run.
+2. Verify the destination database before executing anything.
+3. Restore the SQL file only to the intended database.
+4. Verify tables, indexes, and core records.
+5. Test service health, the RSS feed, and an audio HEAD request.
+
+Restoration can overwrite destination data. Do not treat this guide as a verified operational procedure until an independent restore test has passed.
