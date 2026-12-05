@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <rect width="1400" height="1400" fill="#202936"/>
+  <circle cx="700" cy="700" r="430" fill="none" stroke="#f4d35e" stroke-width="24"/>
+  <circle cx="700" cy="700" r="330" fill="none" stroke="#f4d35e" stroke-width="8" opacity=".55"/>
+  <text x="700" y="665" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="110" font-weight="700">PODCAST</text>
+  <text x="700" y="790" text-anchor="middle" fill="#f4d35e" font-family="Arial,sans-serif" font-size="58">SAMPLE COVER</text>
+</svg>
