@@ -62,8 +62,8 @@ Secretهای اختیاری:
 4. وب‌هوک را روی مسیر `/telegram/webhook` دامنهٔ Worker ثبت کنید:
 
 ```bash
-curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
-  -H "Content-Type: application/json" \\
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+  -H "Content-Type: application/json" \
   -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR_WEBHOOK_SECRET","allowed_updates":["message","callback_query"]}'
 ```
 
