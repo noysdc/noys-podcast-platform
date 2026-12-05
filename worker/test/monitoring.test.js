@@ -8,7 +8,7 @@ test("scheduled checks record D1, RSS, and missing-audio warning without exposin
     prepare(sql) {
       const first = async () => {
         if (sql === "SELECT 1 AS ok") return { ok: 1 };
-        if (sql.includes("SELECT podcast_id FROM podcasts")) return { podcast_id: "Podcast Platform" };
+        if (sql.includes("SELECT podcast_id FROM podcasts")) return { podcast_id: "sample" };
         return null;
       };
       return {
@@ -25,20 +25,20 @@ test("scheduled checks record D1, RSS, and missing-audio warning without exposin
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const target = String(url);
-    if (target === "https://Podcast Platform.example/Podcast Platform/feed.xml") {
+    if (target === "https://sample.example/sample/feed.xml") {
       return new Response("<rss><channel><title>Podcast Platform</title></channel></rss>", { status: 200 });
     }
-    if (target.includes("/contents/podcasts/Podcast Platform/show.json")) {
-      const show = { podcast_id: "Podcast Platform", slug: "Podcast Platform", title: "Podcast Platform" };
+    if (target.includes("/contents/podcasts/sample/show.json")) {
+      const show = { podcast_id: "sample", slug: "sample", title: "Podcast Platform" };
       return Response.json({ content: btoa(JSON.stringify(show)), encoding: "base64" });
     }
-    if (target.includes("/contents/podcasts/Podcast Platform/episodes")) return Response.json([]);
+    if (target.includes("/contents/podcasts/sample/episodes")) return Response.json([]);
     throw new Error("Unexpected fetch " + target);
   };
   try {
     const result = await runScheduledChecks({
-      DB, PUBLIC_ORIGIN: "https://Podcast Platform.example", PRIMARY_PODCAST_SLUG: "Podcast Platform",
-      GITHUB_OWNER: "Podcast Platformdc", GITHUB_REPO: "Podcast Platform-podcast-rss", GITHUB_BRANCH: "main"
+      DB, PUBLIC_ORIGIN: "https://sample.example", PRIMARY_PODCAST_SLUG: "sample",
+      GITHUB_OWNER: "noysdc", GITHUB_REPO: "podcast-platform", GITHUB_BRANCH: "main"
     });
     assert.deepEqual(result, { ok: true });
     assert.equal(records.length, 3);
