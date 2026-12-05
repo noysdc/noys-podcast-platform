@@ -7,6 +7,42 @@ import { buildRss } from "../../worker/src/rss.js";
 const root = "podcasts";
 const entries = await readdir(root, { withFileTypes: true });
 let written = 0;
+const releaseLookup = new Map();
+
+async function enrichReleaseAsset(metadata) {
+  const audio = metadata.audio;
+  if (!audio || typeof audio !== "object" || !audio.storage_key) return;
+  const match = /^release:([^/]+)\/(.+)$/.exec(audio.storage_key);
+  if (!match) return;
+  const [, tag, filename] = match;
+  const repository = process.env.GITHUB_REPOSITORY || "";
+  if (!repository) return;
+  if (!audio.browser_download_url) {
+    audio.browser_download_url = `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(filename)}`;
+  }
+  if (audio.asset_api_url) return;
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (!token) throw new Error("Release asset metadata lookup failed: GH_TOKEN is unavailable.");
+  let release = releaseLookup.get(tag);
+  if (!release) {
+    const response = await fetch(`https://api.github.com/repos/${repository}/releases/tags/${encodeURIComponent(tag)}`, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Podcast-Platform-Index-Builder"
+      }
+    });
+    if (!response.ok) throw new Error(`Release asset metadata lookup failed: GitHub API HTTP ${response.status} for ${tag}.`);
+    release = await response.json();
+    releaseLookup.set(tag, release);
+  }
+  const asset = (release.assets || []).find(item => item.name === filename);
+  if (!asset?.url) throw new Error(`Release asset metadata lookup failed: ${filename} was not found in ${tag}.`);
+  audio.asset_api_url = asset.url;
+  audio.browser_download_url = asset.browser_download_url || audio.browser_download_url;
+  audio.length_bytes = audio.length_bytes || asset.size;
+}
 
 for (const entry of entries) {
   if (!entry.isDirectory() || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(entry.name)) continue;
@@ -41,17 +77,10 @@ for (const entry of entries) {
       if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
         throw new Error("Episode metadata must be a YAML mapping");
       }
-      if (metadata.audio && typeof metadata.audio === "object" && metadata.audio.storage_key) {
-        const release = /^release:([^/]+)\/(.+)$/.exec(metadata.audio.storage_key);
-        if (release && !metadata.audio.browser_download_url) {
-          const repository = process.env.GITHUB_REPOSITORY || "";
-          if (repository) {
-            metadata.audio.browser_download_url = `https://github.com/${repository}/releases/download/${encodeURIComponent(release[1])}/${encodeURIComponent(release[2])}`;
-          }
-        }
-      }
+      await enrichReleaseAsset(metadata);
       episodes.push({ file: file.name, metadata });
     } catch (error) {
+      if (String(error.message).startsWith("Release asset metadata lookup failed:")) throw error;
       console.warn(`Skipping invalid episode ${fullPath}: ${error.message}`);
     }
   }
