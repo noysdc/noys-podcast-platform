@@ -35,6 +35,15 @@ for (const entry of entries) {
       const end = source.indexOf("\\n---", 4);
       if (end < 0) throw new Error("Unclosed YAML front matter");
       const metadata = parse(source.slice(4, end), { uniqueKeys: true, stringKeys: true });
+      if (metadata.audio && typeof metadata.audio === "object" && metadata.audio.storage_key) {
+        const release = /^release:([^/]+)\/(.+)$/.exec(metadata.audio.storage_key);
+        if (release && !metadata.audio.browser_download_url) {
+          const repository = process.env.GITHUB_REPOSITORY || "";
+          if (repository) {
+            metadata.audio.browser_download_url = `https://github.com/${repository}/releases/download/${encodeURIComponent(release[1])}/${encodeURIComponent(release[2])}`;
+          }
+        }
+      }
       if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
         throw new Error("Episode metadata must be a YAML mapping");
       }
