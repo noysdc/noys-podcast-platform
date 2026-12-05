@@ -122,7 +122,7 @@ const apiHeaders = {
   Accept: "application/vnd.github+json",
   Authorization: "Bearer " + token,
   "X-GitHub-Api-Version": "2022-11-28",
-  "User-Agent": "Podcast Platform-Podcast-Publisher"
+  "User-Agent": "Podcast-Platform-Publisher"
 };
 const releaseUrl = "https://api.github.com/repos/" + repository + "/releases/tags/" + encodeURIComponent(releaseTag);
 const releaseResponse = await fetch(releaseUrl, { headers: apiHeaders });
@@ -137,7 +137,7 @@ const releaseMimeType = (asset.content_type || "").split(";")[0].trim().toLowerC
 const mimeType = releaseMimeType.startsWith("audio/") ? releaseMimeType : extensionMimeTypes[extension];
 if (!mimeType) throw new Error("Unsupported audio type: " + audioFile);
 
-const tempDir = await mkdtemp(path.join(tmpdir(), "Podcast Platform-podcast-publish-"));
+const tempDir = await mkdtemp(path.join(tmpdir(), "podcast-platform-publish-"));
 const tempFile = path.join(tempDir, audioFile);
 let audioStat;
 let durationSeconds;
