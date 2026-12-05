@@ -79,10 +79,9 @@ export default { async fetch(request,env,ctx) {
       const latest=Math.max(0,...episodes.map(ep=>Date.parse(ep.published_at)||0));
       const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rss));
       const etag='W/"'+[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("")+'"';
-      const headers={"content-type":"application/rss+xml; charset=utf-8","content-length":String(new TextEncoder().encode(rss).byteLength),"cache-control":"public, max-age=300, stale-while-revalidate=60","access-control-allow-origin":"*","etag":etag,"last-modified":new Date(latest).toUTCString()};
+      const headers={"content-type":"application/rss+xml; charset=utf-8","content-length":String(new TextEncoder().encode(rss).byteLength),"cache-control":"public, max-age=300, stale-while-revalidate=60","access-control-allow-origin":"*","etag":etag};
       const inm=request.headers.get("if-none-match");
-      const ims=request.headers.get("if-modified-since");
-      if(inm===etag||(!inm&&ims&&Date.parse(ims)>=latest)) return new Response(null,{status:304,headers});
+      if(inm===etag) return new Response(null,{status:304,headers});
       const response=new Response(request.method==="HEAD"?null:rss,{headers});
       try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
       return response;
