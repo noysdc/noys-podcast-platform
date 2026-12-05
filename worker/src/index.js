@@ -41,7 +41,8 @@ export function routeFor(pathname,env) {
   if(match[5]) return {slug:match[1],type:"chapters",episodeId:match[5].slice(0,-5)};
   return null;
 }
-export default { async fetch(request,env) {
+function defer(ctx,label,task){if(ctx?.waitUntil)ctx.waitUntil(Promise.resolve().then(task).catch(error=>console.error(label+" failed",error)));}
+export default { async fetch(request,env,ctx) {
   const url=new URL(request.url);
   try {
     if(url.pathname==="/admin/external-podcasts") return await handleExternalPodcastAdmin(request,env);
@@ -73,9 +74,16 @@ export default { async fetch(request,env) {
     if(!route)return new Response("Not Found",{status:404});
     const {show,episodes}=await podcastContext(env,route.slug);
     if(route.type==="feed"&&["GET","HEAD"].includes(request.method)) {
-      await syncPodcastRegistry(env.DB,show,episodes);
+      defer(ctx,"Podcast registry sync",()=>syncPodcastRegistry(env.DB,show,episodes));
       const rss=buildRss(show,episodes,origin(env)||url.origin);
-      const response=new Response(request.method==="HEAD"?null:rss,{headers:{"content-type":"application/rss+xml; charset=utf-8","content-length":String(new TextEncoder().encode(rss).byteLength),"cache-control":"public, max-age=300","access-control-allow-origin":"*"}});
+      const latest=Math.max(0,...episodes.map(ep=>Date.parse(ep.published_at)||0));
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(rss));
+      const etag='W/"'+[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("")+'"';
+      const headers={"content-type":"application/rss+xml; charset=utf-8","content-length":String(new TextEncoder().encode(rss).byteLength),"cache-control":"public, max-age=300, stale-while-revalidate=60","access-control-allow-origin":"*","etag":etag,"last-modified":new Date(latest).toUTCString()};
+      const inm=request.headers.get("if-none-match");
+      const ims=request.headers.get("if-modified-since");
+      if(inm===etag||(!inm&&ims&&Date.parse(ims)>=latest)) return new Response(null,{status:304,headers});
+      const response=new Response(request.method==="HEAD"?null:rss,{headers});
       try{await recordFeedRequest(env,request,show.podcast_id,response,classifyAgent(request.headers.get("user-agent")||""));}catch(e){console.error("RSS analytics write failed",e);}
       return response;
     }
@@ -97,7 +105,7 @@ export default { async fetch(request,env) {
     if(route.type==="audio"&&["GET","HEAD"].includes(request.method)) {
       const episode=episodes.find(ep=>ep.episode_id===route.episodeId);
       if(!episode)return new Response("Episode not found",{status:404});
-      await ensurePodcastEpisodeRegistered(env.DB,show,episode);
+      defer(ctx,"Episode registry sync",()=>ensurePodcastEpisodeRegistered(env.DB,show,episode));
       const classification=classifyAgent(request.headers.get("user-agent")||"");
       let response;
       try{response=await serveAudio(request,env,episode);}catch(error){
