@@ -6513,7 +6513,6 @@ async function loadEpisodes(env, show) {
 }
 async function syncPodcastRegistry(db, show, episodes) {
   if (!db) return;
-  const encoder = new TextEncoder();
   const source = JSON.stringify({
     podcast_id: show.podcast_id,
     slug: show.slug,
@@ -6521,17 +6520,28 @@ async function syncPodcastRegistry(db, show, episodes) {
     status: show.status || "active",
     episodes: episodes.map((ep) => [ep.episode_id, ep.guid, ep.status, ep.published_at])
   });
-  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(source));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source));
   const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const existing = await db.prepare("SELECT metadata_hash FROM podcasts WHERE podcast_id=?").bind(show.podcast_id).first();
   if (existing?.metadata_hash === hash) return;
   const statements = [db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status,metadata_hash) VALUES (?,?,?,?,?)
     ON CONFLICT(podcast_id) DO UPDATE SET slug=excluded.slug,title=excluded.title,status=excluded.status,
     metadata_hash=excluded.metadata_hash,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, show.slug, show.title, show.status || "active", hash)];
-  for (const ep of episodes) {
+  const records = episodes.map((ep) => ({
+    episode_id: ep.episode_id,
+    guid: ep.guid,
+    status: ep.status,
+    published_at: ep.published_at
+  }));
+  for (let offset = 0; offset < records.length; offset += 1e3) {
+    const chunk2 = records.slice(offset, offset + 1e3);
     statements.push(db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
-      VALUES (?,?,?,?,?) ON CONFLICT(podcast_id,episode_id) DO UPDATE SET
-      status=excluded.status,published_at=excluded.published_at,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, ep.episode_id, ep.guid, ep.status, ep.published_at));
+      SELECT ?,json_extract(value,'$.episode_id'),json_extract(value,'$.guid'),
+        json_extract(value,'$.status'),json_extract(value,'$.published_at')
+      FROM json_each(?) WHERE true
+      ON CONFLICT(podcast_id,episode_id) DO UPDATE SET
+        status=excluded.status,published_at=excluded.published_at,
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, JSON.stringify(chunk2)));
   }
   await db.batch(statements);
 }
