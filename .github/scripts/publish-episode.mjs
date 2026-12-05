@@ -207,7 +207,7 @@ const chapterItems = rawChapters.map((chapter, index) => {
   return result;
 });
 
-const guid = String(metadata.guid || "urn:Podcast Platform:" + podcastSlug + ":episode:" + episodeId);
+const guid = String(metadata.guid || "urn:podcast-platform:" + podcastSlug + ":" + episodeId);
 const audio = metadata.audio && typeof metadata.audio === "object" ? metadata.audio : {};
 const updated = {
   ...metadata,
@@ -227,6 +227,7 @@ const updated = {
     path: "/" + podcastSlug + "/audio/" + episodeId,
     mime_type: mimeType,
     length_bytes: audioStat.size,
+    browser_download_url: asset.browser_download_url,
     storage_key: "release:" + releaseTag + "/" + audioFile
   }
 };
