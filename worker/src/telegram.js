@@ -317,11 +317,11 @@ function analyticsCaption(report, days, page) {
     `کل درخواست صوتی: ${number(a.requests)}`,
     `درخواست فید: ${number(f.requests)}`,
     `اپیزودهای دارای داده: ${number(report.episodes?.length)}`,
-    "نمودار زیر روند روزانه درخواست‌های صوتی موفق را نشان می‌دهد.",
+    "آمار بر اساس پاسخ‌های کامل صوتی و درخواست‌های HTTP محاسبه می‌شود.",
     "این اعداد شنونده یکتا یا پخش کامل نیستند."
   ].join("\n");
   if(page==="trend") return `📈 روند روزانه درخواست‌های صوتی موفق | ${period}\nهر ستون یک روز را نشان می‌دهد. داده‌ها درخواست HTTP هستند، نه تعداد شنونده.`;
-  if(page==="episodes") return [`🏆 تحلیل اپیزودها | ${period}`,...(report.episodes||[]).map((e,i)=>`${i+1}. ${e.episode_id}: ${number(e.requests)} درخواست موفق`),"برای جزئیات هر اپیزود از دکمه‌های زیر نمودار استفاده کن."].join("\n");
+  if(page==="episodes") return [`🏆 تحلیل اپیزودها | ${period}`,...(report.episodes||[]).map((e,i)=>`${i+1}. ${e.episode_id}: ${number(e.requests)} درخواست موفق`),"برای دیدن جزئیات، اپیزود را از دکمه‌های زیر انتخاب کن."].join("\n");
   if(page==="apps") return [`📱 اپلیکیشن‌های شناسایی‌شده | ${period}`,...(report.apps||[]).map(x=>`${APP_LABELS[x.app_key]||x.app_key}: ${number(x.requests)}`)].join("\n");
   if(page==="countries") return [`🌍 کشورها | ${period}`,...(report.countries||[]).map(x=>`${x.country_code==="ZZ"?"نامشخص":x.country_code}: ${number(x.requests)}`)].join("\n");
   return [
