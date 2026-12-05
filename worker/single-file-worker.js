@@ -678,8 +678,8 @@ var NodeBase = class {
     };
     const res = toJS(this, "", ctx);
     if (typeof onAnchor === "function")
-      for (const { count, res: res2 } of ctx.anchors.values())
-        onAnchor(res2, count);
+      for (const { count: count2, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count2);
     return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
   }
 };
@@ -772,13 +772,13 @@ function getAliasCount(doc, node, anchors) {
     const anchor = anchors && source && anchors.get(source);
     return anchor ? anchor.count * anchor.aliasCount : 0;
   } else if (isCollection(node)) {
-    let count = 0;
+    let count2 = 0;
     for (const item of node.items) {
       const c = getAliasCount(doc, item, anchors);
-      if (c > count)
-        count = c;
+      if (c > count2)
+        count2 = c;
     }
-    return count;
+    return count2;
   } else if (isPair(node)) {
     const kc = getAliasCount(doc, node.key, anchors);
     const vc = getAliasCount(doc, node.value, anchors);
@@ -3316,8 +3316,8 @@ var Document = class _Document {
     };
     const res = toJS(this.contents, jsonArg ?? "", ctx);
     if (typeof onAnchor === "function")
-      for (const { count, res: res2 } of ctx.anchors.values())
-        onAnchor(res2, count);
+      for (const { count: count2, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count2);
     return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
   }
   /**
@@ -3388,12 +3388,12 @@ var prettifyError = (src, lc) => (error) => {
     lineStr = prev + lineStr;
   }
   if (/[^ ]/.test(lineStr)) {
-    let count = 1;
+    let count2 = 1;
     const end = error.linePos[1];
     if (end && end.line === line && end.col > col) {
-      count = Math.max(1, Math.min(end.col - col, 80 - ci));
+      count2 = Math.max(1, Math.min(end.col - col, 80 - ci));
     }
-    const pointer = " ".repeat(ci) + "^".repeat(count);
+    const pointer = " ".repeat(ci) + "^".repeat(count2);
     error.message += `:
 
 ${lineStr}
@@ -6964,9 +6964,9 @@ function validateAmpersand(xmlData, i) {
     i++;
     return validateNumberAmpersand(xmlData, i);
   }
-  let count = 0;
-  for (; i < xmlData.length; i++, count++) {
-    if (xmlData[i].match(/\w/) && count < 20)
+  let count2 = 0;
+  for (; i < xmlData.length; i++, count2++) {
+    if (xmlData[i].match(/\w/) && count2 < 20)
       continue;
     if (xmlData[i] === ";")
       break;
@@ -8870,11 +8870,11 @@ function zonedDateKey(timeZone = "UTC", now = /* @__PURE__ */ new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 function analyticsDateRange(days, timeZone = "UTC", now = /* @__PURE__ */ new Date()) {
-  const count = Math.max(1, Math.min(30, Number(days) || 7));
+  const count2 = Math.max(1, Math.min(30, Number(days) || 7));
   const end = zonedDateKey(timeZone, now);
   const [year, month, day] = end.split("-").map(Number);
-  const start = new Date(Date.UTC(year, month - 1, day - (count - 1))).toISOString().slice(0, 10);
-  return { start, end, days: count };
+  const start = new Date(Date.UTC(year, month - 1, day - (count2 - 1))).toISOString().slice(0, 10);
+  return { start, end, days: count2 };
 }
 async function loadAnalytics(env, slug, days = 7, now = /* @__PURE__ */ new Date()) {
   const range = analyticsDateRange(days, env.ANALYTICS_TIME_ZONE || "UTC", now);
@@ -8918,6 +8918,16 @@ async function loadAnalytics(env, slug, days = 7, now = /* @__PURE__ */ new Date
     episodes: episodeRows?.results || []
   };
 }
+function count(value) {
+  return new Intl.NumberFormat("fa-IR").format(Number(value || 0));
+}
+function bytesLabel(value) {
+  const n = Number(value || 0);
+  if (n < 1024) return `${count(n)} \u0628\u0627\u06CC\u062A`;
+  if (n < 1024 ** 2) return `${(n / 1024).toLocaleString("fa-IR", { maximumFractionDigits: 1 })} \u06A9\u06CC\u0644\u0648\u0628\u0627\u06CC\u062A`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toLocaleString("fa-IR", { maximumFractionDigits: 1 })} \u0645\u06AF\u0627\u0628\u0627\u06CC\u062A`;
+  return `${(n / 1024 ** 3).toLocaleString("fa-IR", { maximumFractionDigits: 2 })} \u06AF\u06CC\u06AF\u0627\u0628\u0627\u06CC\u062A`;
+}
 var APP_LABELS = {
   "apple-podcasts": "Apple Podcasts",
   "pocket-casts": "Pocket Casts",
@@ -8931,6 +8941,53 @@ var APP_LABELS = {
   "unknown": "\u0646\u0627\u0645\u0634\u062E\u0635",
   "bot": "\u0631\u0628\u0627\u062A\u200C\u0647\u0627"
 };
+function barChart(rows, labelFor = (row) => row.stat_date.slice(5), width = 10) {
+  const values = rows.map((row) => Number(row.requests || 0));
+  const max = Math.max(1, ...values);
+  return rows.map((row, index) => {
+    const size = values[index] ? Math.max(1, Math.round(values[index] / max * width)) : 0;
+    return `${labelFor(row)}  ${"\u2587".repeat(size)} ${count(values[index])}`;
+  });
+}
+function formatAnalyticsMessage(report, days = 7) {
+  const period = days === 1 ? "\u0627\u0645\u0631\u0648\u0632" : days === 30 ? "\u06F3\u06F0 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631" : "\u06F7 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631";
+  if (!report.found) {
+    return "\u0647\u0646\u0648\u0632 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u067E\u0627\u062F\u06A9\u0633\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A. \u0627\u0628\u062A\u062F\u0627 \u06CC\u06A9 \u0628\u0627\u0631 \u0641\u06CC\u062F RSS \u067E\u0627\u062F\u06A9\u0633\u062A \u0631\u0627 \u0628\u0627\u0632 \u06A9\u0646 \u062A\u0627 \u0634\u0646\u0627\u0633\u0647 \u0622\u0646 \u062B\u0628\u062A \u0634\u0648\u062F.";
+  }
+  const a = report.audio || {}, f = report.feed || {};
+  const appLines = (report.apps || []).filter((x) => Number(x.requests) > 0).map((x) => `\u2022 ${APP_LABELS[x.app_key] || x.app_key}: ${count(x.requests)}`);
+  const countryLines = (report.countries || []).filter((x) => Number(x.requests) > 0).map((x) => `\u2022 ${x.country_code === "ZZ" ? "\u0646\u0627\u0645\u0634\u062E\u0635" : x.country_code}: ${count(x.requests)}`);
+  return [
+    `\u{1F4CA} \u0622\u0645\u0627\u0631 \u067E\u0627\u062F\u06A9\u0633\u062A Podcast Platform | ${period}`,
+    `\u0628\u0627\u0632\u0647: ${report.range.start} \u062A\u0627 ${report.range.end}`,
+    "",
+    "\u{1F3A7} \u0634\u0627\u062E\u0635\u200C\u0647\u0627\u06CC \u0627\u0635\u0644\u06CC",
+    `\u2022 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0635\u0648\u062A\u06CC \u063A\u06CC\u0631\u0631\u0628\u0627\u062A\u06CC \u0645\u0648\u0641\u0642: ${count(a.valid_requests)}`,
+    `\u2022 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u06A9\u0644 \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC: ${count(a.requests)}`,
+    `\u2022 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0641\u06CC\u062F RSS: ${count(f.requests)}`,
+    `\u2022 \u0633\u0647\u0645 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC Range \u0627\u0632 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0645\u0648\u0641\u0642: ${count(a.valid_requests ? (a.range_requests / a.valid_requests * 100).toFixed(1) : 0)}\u066A`,
+    `\u2022 \u062D\u062C\u0645 \u062F\u0627\u062F\u0647 \u06AF\u0632\u0627\u0631\u0634\u200C\u0634\u062F\u0647: ${bytesLabel(a.bytes)}`,
+    `\u2022 \u062E\u0637\u0627\u0647\u0627 / \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0631\u0628\u0627\u062A\u06CC: ${count(a.errors)} / ${count(a.bots)}`,
+    "",
+    "\u{1F4C8} \u0631\u0648\u0646\u062F \u0631\u0648\u0632\u0627\u0646\u0647 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0635\u0648\u062A\u06CC \u0645\u0648\u0641\u0642",
+    ...report.daily?.length ? barChart(report.daily) : ["\u2022 \u0647\u0646\u0648\u0632 \u062F\u0627\u062F\u0647\u200C\u0627\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"],
+    "",
+    "\u{1F3C6} \u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627\u06CC \u067E\u0631\u0628\u0627\u0632\u062F\u06CC\u062F\u062A\u0631 (\u0628\u0631 \u0627\u0633\u0627\u0633 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0648\u0641\u0642)",
+    ...report.episodes?.length ? report.episodes.map((ep, i) => `${i + 1}. ${String(ep.episode_id).slice(0, 34)} \u2014 ${count(ep.requests)} \u062F\u0631\u062E\u0648\u0627\u0633\u062A | Range: ${count(ep.range_requests)}`) : ["\u2022 \u0647\u0646\u0648\u0632 \u062F\u0627\u062F\u0647\u200C\u0627\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"],
+    "",
+    "\u{1F4E1} \u0648\u0636\u0639\u06CC\u062A \u0641\u06CC\u062F RSS",
+    `\u2022 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u063A\u06CC\u0631\u0631\u0628\u0627\u062A\u06CC: ${count(f.requests)}`,
+    `\u2022 \u062E\u0637\u0627\u0647\u0627: ${count(f.errors)}`,
+    "",
+    "\u{1F4F1} \u0627\u067E\u0644\u06CC\u06A9\u06CC\u0634\u0646\u200C\u0647\u0627\u06CC \u0634\u0646\u0627\u0633\u0627\u06CC\u06CC\u200C\u0634\u062F\u0647",
+    ...appLines.length ? appLines : ["\u2022 \u0647\u0646\u0648\u0632 \u062F\u0627\u062F\u0647\u200C\u0627\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"],
+    "",
+    "\u{1F30D} \u06A9\u0634\u0648\u0631\u0647\u0627",
+    ...countryLines.length ? countryLines : ["\u2022 \u0647\u0646\u0648\u0632 \u062F\u0627\u062F\u0647\u200C\u0627\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A"],
+    "",
+    "\u2139\uFE0F \u0646\u0645\u0648\u062F\u0627\u0631\u0647\u0627 \u0628\u0631 \u067E\u0627\u06CC\u0647 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC HTTP \u0647\u0633\u062A\u0646\u062F\u061B Range \u0645\u06CC\u200C\u062A\u0648\u0627\u0646\u062F \u0628\u0627 \u062F\u0631\u06CC\u0627\u0641\u062A \u0628\u062E\u0634\u06CC \u0627\u0632 \u0641\u0627\u06CC\u0644 \u06CC\u0627 \u062C\u0627\u0628\u0647\u200C\u062C\u0627\u06CC\u06CC \u062F\u0631 \u0641\u0627\u06CC\u0644 \u0645\u0631\u062A\u0628\u0637 \u0628\u0627\u0634\u062F\u060C \u0627\u0645\u0627 \u0631\u06CC\u062A\u0646\u0634\u0646 \u0648 \u0632\u0645\u0627\u0646 \u06AF\u0648\u0634\u200C\u062F\u0627\u062F\u0646 \u0631\u0627 \u0646\u0634\u0627\u0646 \u0646\u0645\u06CC\u200C\u062F\u0647\u062F. \u0627\u06CC\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062A\u0639\u062F\u0627\u062F \u0634\u0646\u0648\u0646\u062F\u0647 \u06CC\u06A9\u062A\u0627 \u06CC\u0627 \u067E\u062E\u0634 \u06A9\u0627\u0645\u0644 \u0646\u06CC\u0633\u062A."
+  ].join("\n");
+}
 function analyticsKeyboard(days, page = "overview", episodes = []) {
   const pages = [
     [{ text: "\u0646\u0645\u0627\u06CC \u06A9\u0644\u06CC", callback_data: `stats:overview:${days}` }, { text: "\u0631\u0648\u0646\u062F \u0632\u0645\u0627\u0646\u06CC", callback_data: `stats:trend:${days}` }],
@@ -9464,6 +9521,24 @@ async function handleTelegramWebhook(request, env) {
     return json({ ok: false }, 200);
   }
 }
+async function sendScheduledAnalyticsReport(env, days = 1) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ADMIN_CHAT_ID) {
+    throw new Error("TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is not configured.");
+  }
+  const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
+  const message = formatAnalyticsMessage(report, days);
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      chat_id: env.TELEGRAM_ADMIN_CHAT_ID,
+      text: message,
+      disable_web_page_preview: true
+    })
+  });
+  if (!response.ok) throw new Error(`Telegram report delivery failed (HTTP ${response.status}).`);
+  return { ok: true, days };
+}
 
 // src/config.js
 function isPublicOriginConfigured(value) {
@@ -9595,6 +9670,20 @@ async function runScheduledChecks(env) {
     console.error("Could not update health alert state", error);
   }
   return { ok: issues.length === 0, issues };
+}
+async function runScheduledAnalyticsReport(env, days) {
+  try {
+    return await sendScheduledAnalyticsReport(env, days);
+  } catch (error) {
+    console.error("Scheduled analytics report failed", error);
+    try {
+      await notifyAdmin(env, `\u26A0\uFE0F \u06AF\u0632\u0627\u0631\u0634 \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC\u200C\u0634\u062F\u0647\u0654 Podcast Platform \u0627\u0631\u0633\u0627\u0644 \u0646\u0634\u062F.
+${error.message}`);
+    } catch (notifyError) {
+      console.error("Could not report analytics delivery failure", notifyError);
+    }
+    return { ok: false, reason: "report_delivery_failed" };
+  }
 }
 
 // src/index.js
@@ -9788,6 +9877,14 @@ var index_default = { async fetch(request, env) {
     return json2({ error: status === 404 ? "Not found" : "Internal service error" }, status);
   }
 }, scheduled(controller, env, ctx) {
+  if (controller.cron === "0 9 * * *") {
+    ctx.waitUntil(runScheduledAnalyticsReport(env, 1));
+    return;
+  }
+  if (controller.cron === "15 9 * * 1") {
+    ctx.waitUntil(runScheduledAnalyticsReport(env, 7));
+    return;
+  }
   ctx.waitUntil(runScheduledChecks(env));
 } };
 export {
