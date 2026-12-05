@@ -6685,7 +6685,7 @@ async function recordAudioRequest(env, request, podcastId, episodeId, response, 
     d.app,
     d.platform,
     d.country,
-    !bot && status >= 200 && status < 400 ? 1 : 0,
+    request.method === "GET" && !bot && (status === 200 || status === 206) ? 1 : 0,
     isRange ? 1 : 0,
     request.method === "HEAD" ? 1 : 0,
     status === 200 ? 1 : 0,
@@ -12232,20 +12232,30 @@ async function runScheduledChecks(env) {
 var json2 = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 var origin = (env) => (env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
 var primary = (env) => env.PRIMARY_PODCAST_SLUG || "sample";
+var isolatePodcastCache = /* @__PURE__ */ new Map();
+var CACHE_TTL_MS = 6e4;
 async function podcastContext(env, slug) {
   validatePodcastSlug(slug);
+  const now = Date.now();
+  const local = isolatePodcastCache.get(slug);
+  if (local && local.expiresAt > now) return local.value;
   const cache = globalThis.caches?.default;
-  const cacheKey = new Request(`https://podcast-platform-internal-cache.local/podcast-context-v2/${slug}`);
+  const cacheKey = new Request(`https://podcast-platform-internal-cache.local/podcast-context-v3/${slug}`);
   if (cache) {
     const cached = await cache.match(cacheKey);
-    if (cached) return cached.json();
+    if (cached) {
+      const value2 = await cached.json();
+      isolatePodcastCache.set(slug, { value: value2, expiresAt: now + CACHE_TTL_MS });
+      return value2;
+    }
   }
   const show = await getPodcastConfig(env, slug);
   if (["archived", "paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
   if (show.status && !["active", "paused", "archived"].includes(show.status)) throw new Error("Invalid podcast status.");
   const episodes = await loadEpisodes(env, show);
   const value = { show, episodes };
-  if (cache) await cache.put(cacheKey, new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "cache-control": "public, max-age=300" } }));
+  isolatePodcastCache.set(slug, { value, expiresAt: now + CACHE_TTL_MS });
+  if (cache) await cache.put(cacheKey, new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }));
   return value;
 }
 function routeFor(pathname, env) {
@@ -12301,13 +12311,41 @@ var index_default = { async fetch(request, env) {
     if (!route) return new Response("Not Found", { status: 404 });
     const { show, episodes } = await podcastContext(env, route.slug);
     if (route.type === "feed" && ["GET", "HEAD"].includes(request.method)) {
-      await syncPodcastRegistry(env.DB, show, episodes);
       const rss = buildRss(show, episodes, origin(env) || url.origin);
-      const response = new Response(request.method === "HEAD" ? null : rss, { headers: { "content-type": "application/rss+xml; charset=utf-8", "content-length": String(new TextEncoder().encode(rss).byteLength), "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } });
-      try {
-        await recordFeedRequest(env, request, show.podcast_id, response, classifyAgent(request.headers.get("user-agent") || ""));
-      } catch (e) {
-        console.error("RSS analytics write failed", e);
+      const bytes = new TextEncoder().encode(rss);
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const etag = '"' + [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") + '"';
+      const baseHeaders = {
+        "content-type": "application/rss+xml; charset=utf-8",
+        "content-length": String(bytes.byteLength),
+        "cache-control": "public, max-age=300",
+        "access-control-allow-origin": "*",
+        "etag": etag
+      };
+      const validators = (request.headers.get("if-none-match") || "").split(",").map((value) => value.trim());
+      if (request.method === "GET" && (validators.includes("*") || validators.includes(etag))) {
+        const response2 = new Response(null, { status: 304, headers: baseHeaders });
+        try {
+          await recordFeedRequest(env, request, show.podcast_id, response2, classifyAgent(request.headers.get("user-agent") || ""));
+        } catch (e) {
+          console.error("RSS analytics write failed", e);
+        }
+        return response2;
+      }
+      if (request.method === "GET") {
+        try {
+          await syncPodcastRegistry(env.DB, show, episodes);
+        } catch (e) {
+          console.error("Podcast registry sync failed", e);
+        }
+      }
+      const response = new Response(request.method === "HEAD" ? null : rss, { headers: baseHeaders });
+      if (request.method === "GET") {
+        try {
+          await recordFeedRequest(env, request, show.podcast_id, response, classifyAgent(request.headers.get("user-agent") || ""));
+        } catch (e) {
+          console.error("RSS analytics write failed", e);
+        }
       }
       return response;
     }
@@ -12329,13 +12367,13 @@ var index_default = { async fetch(request, env) {
     if (route.type === "audio" && ["GET", "HEAD"].includes(request.method)) {
       const episode = episodes.find((ep) => ep.episode_id === route.episodeId);
       if (!episode) return new Response("Episode not found", { status: 404 });
-      await ensurePodcastEpisodeRegistered(env.DB, show, episode);
+      if (request.method === "GET") await ensurePodcastEpisodeRegistered(env.DB, show, episode);
       const classification = classifyAgent(request.headers.get("user-agent") || "");
       let response;
       try {
         response = await serveAudio(request, env, episode);
       } catch (error) {
-        try {
+        if (request.method === "GET") try {
           await recordAudioRequest(env, request, show.podcast_id, episode.episode_id, new Response(null, { status: 502 }), classification);
         } catch (e) {
           console.error("Analytics write failed", e);
@@ -12343,7 +12381,7 @@ var index_default = { async fetch(request, env) {
         console.error("Audio storage request failed", error);
         return new Response("Audio storage error", { status: 502 });
       }
-      try {
+      if (request.method === "GET") try {
         await recordAudioRequest(env, request, show.podcast_id, episode.episode_id, response, classification);
       } catch (e) {
         console.error("Audio analytics write failed", e);
