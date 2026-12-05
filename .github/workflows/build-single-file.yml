@@ -33,7 +33,7 @@ jobs:
 
       - name: Install dependencies and bundler
         working-directory: worker
-        run: npm install --no-save yaml@^2.8.1 esbuild@^0.25.5
+        run: npm install --no-save yaml@2.8.1 esbuild@0.25.5
 
       - name: Build standalone Worker
         working-directory: worker
