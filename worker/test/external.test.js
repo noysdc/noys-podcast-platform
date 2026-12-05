@@ -99,7 +99,7 @@ test("external RSS import writes episode rows through a small number of D1 batch
 
 test("external RSS admin route verifies the configured bearer token", async () => {
   const env = {
-    EXTERNAL_ADMIN_TOKEN: "a-long-random-admin-token",
+    EXTERNAL_ADMIN_TOKEN: "a-long-random-admin-token-with-32-bytes-minimum",
     DB: {
       prepare() {
         return { async all() { return { results: [] }; } };
@@ -108,7 +108,7 @@ test("external RSS admin route verifies the configured bearer token", async () =
   };
   const authorized = await handleExternalPodcastAdmin(
     new Request("https://worker.example/admin/external-podcasts", {
-      headers: { authorization: "Bearer a-long-random-admin-token" }
+      headers: { authorization: "Bearer a-long-random-admin-token-with-32-bytes-minimum" }
     }),
     env
   );
@@ -121,4 +121,28 @@ test("external RSS admin route verifies the configured bearer token", async () =
     env
   );
   assert.equal(rejected.status, 401);
+});
+
+
+test("external RSS admin rejects weak tokens and oversized request bodies", async () => {
+  const weak = await handleExternalPodcastAdmin(
+    new Request("https://worker.example/admin/external-podcasts", {
+      headers: { authorization: "Bearer short" }
+    }),
+    { EXTERNAL_ADMIN_TOKEN: "short", DB: { prepare() { return { async all() { return { results: [] }; } }; } } }
+  );
+  assert.equal(weak.status, 401);
+
+  const oversized = await handleExternalPodcastAdmin(
+    new Request("https://worker.example/admin/external-podcasts", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer a-long-random-admin-token-with-32-bytes-minimum",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ rss_url: "https://feeds.example.org/show.xml", padding: "x".repeat(5000) })
+    }),
+    { EXTERNAL_ADMIN_TOKEN: "a-long-random-admin-token-with-32-bytes-minimum", DB: {} }
+  );
+  assert.equal(oversized.status, 413);
 });
