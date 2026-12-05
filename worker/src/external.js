@@ -101,7 +101,7 @@ export function validatePublicFeedUrl(raw) {
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
-      host === "metadata.google.internal" || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) {
+      host === "metadata.google.internal" || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
     throw new Error("RSS_HOST_NOT_ALLOWED");
   }
   url.hash = "";
