@@ -58,7 +58,7 @@ Released under the [MIT License](LICENSE). Third-party services such as GitHub a
 
 ## Cloudflare deployment and scheduled operations
 
-The repository includes a manual GitHub Actions deployment workflow at **Actions → Deploy Podcast Platform to Cloudflare**. Configure these repository secrets before the first run:
+The repository includes a GitHub Actions deployment workflow at **Actions → Deploy Podcast Platform to Cloudflare**. Run it manually for the first deployment. After the required repository secrets are configured, changes to Worker source, dependencies, Wrangler configuration, or D1 migrations on `main` deploy automatically. Configure these repository secrets before the first run:
 
 - `CLOUDFLARE_API_TOKEN`: Cloudflare account token with Workers Scripts: Edit, D1: Edit, and Account Settings: Read permissions.
 - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
