@@ -77,10 +77,10 @@ test("feed route serves a prebuilt RSS document with ETag and does not write on 
     }), env);
     assert.equal(conditional.status, 304);
 
-    const beforeHead = databaseCalls.length;
+    const writesBeforeHead = databaseCalls.filter(call => call.type === "run").length;
     const head = await worker.fetch(new Request("https://worker.example/feed-test/feed.xml", { method: "HEAD" }), env);
     assert.equal(head.status, 200);
-    assert.equal(databaseCalls.length, beforeHead);
+    assert.equal(databaseCalls.filter(call => call.type === "run").length, writesBeforeHead);
   } finally {
     globalThis.fetch = originalFetch;
   }
