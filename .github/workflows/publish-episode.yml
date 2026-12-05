@@ -11,12 +11,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: publish-episode-main
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git for SHA-256 repository
-        run: git config --global init.defaultObjectFormat sha256
 
       - name: Check out repository
         uses: actions/checkout@v4
@@ -47,4 +49,12 @@ jobs:
           git add -- "$EPISODE_MARKDOWN_PATH"
           git diff --cached --quiet && { echo "No episode metadata changes were generated."; exit 1; }
           git commit -m "Update podcast episode metadata"
-          git push origin main
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push raced with another update; retrying (attempt $attempt/5)."
+            sleep $((attempt * 2))
+          done
+          echo "Could not publish episode metadata after 5 attempts."
+          exit 1
