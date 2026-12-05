@@ -51,34 +51,19 @@ async function githubWrite(env, path, content, message, sha = null, refreshIndex
   if (!response.ok) throw new Error(`GitHub write failed (${response.status}). Check the write token permissions.`);
   const result = await response.json();
   const match = refreshIndex && path.match(/^podcasts\/([a-z0-9][a-z0-9-]{0,79})\/episodes\/[^/]+\.md$/);
-  if (match) await refreshEpisodeIndex(env, match[1]);
+  if (match) await dispatchEpisodeIndexBuild(env);
   return result;
 }
-async function refreshEpisodeIndex(env, slug) {
-  const directoryPath = `${root(env)}/${slug}/episodes`;
-  const items = await githubGet(env, directoryPath);
-  if (!Array.isArray(items)) throw new Error("Episode directory is unavailable while rebuilding its index.");
-  const files = items.filter(item => item.type === "file" && item.name.toLowerCase().endsWith(".md") && item.name.toLowerCase() !== "readme.md" && !item.name.startsWith("_"));
-  const episodes = [];
-  for (const item of files) {
-    try {
-      const file = await githubGet(env, item.path);
-      const { metadata } = parseDocument(file.content);
-      if (metadata.audio?.storage_key && !metadata.audio.browser_download_url) {
-        const release = /^release:([^/]+)\/(.+)$/.exec(metadata.audio.storage_key);
-        if (release) metadata.audio.browser_download_url = `https://github.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/releases/download/${encodeURIComponent(release[1])}/${encodeURIComponent(release[2])}`;
-      }
-      episodes.push({ file: item.name, metadata });
-    } catch (error) {
-      console.warn("Skipping invalid episode while rebuilding index", item.name, String(error.message || error));
-    }
-  }
-  episodes.sort((a, b) => String(b.metadata.published_at || "").localeCompare(String(a.metadata.published_at || "")));
-  const indexPath = `${root(env)}/${slug}/episodes.json`;
-  let sha = null;
-  try { sha = (await githubGet(env, indexPath)).sha; } catch {}
-  await githubWrite(env, indexPath, JSON.stringify({ version: 1, podcast_slug: slug, episodes }, null, 2) + "\n", "Telegram: rebuild episode index", sha, false);
+async function dispatchEpisodeIndexBuild(env) {
+  const url = `${API}/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/build-episode-index.yml/dispatches`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { ...apiHeaders(env, true), "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: env.GITHUB_BRANCH || "main" })
+  });
+  if (response.status !== 204) throw new Error(`Could not start episode index workflow (HTTP ${response.status}). GITHUB_WRITE_TOKEN needs Actions: write permission.`);
 }
+
 function parseDocument(source) {
   if (!source.startsWith("---\n")) throw new Error("ساختار فایل Markdown معتبر نیست.");
   const end = source.indexOf("\n---", 4);
@@ -500,7 +485,7 @@ async function importIncomingBatch(env, chatId, rawUrl, offset = 0) {
       else throw error;
     }
   }
-  if (created > 0) await refreshEpisodeIndex(env, show.slug);
+  if (created > 0) await dispatchEpisodeIndexBuild(env);
   const nextOffset = offset + batch.length;
   const more = nextOffset < feed.episodes.length;
   if (more) await saveSession(env, chatId, "incoming_import_next", { url: finalUrl, offset: nextOffset });
