@@ -23,17 +23,13 @@
 
 ## ۳. اجرای مهاجرت‌ها
 
-از پوشهٔ `worker`، هر پنج فایل را به ترتیب و روی پایگاه دادهٔ تازه اجرا کنید:
+از پوشهٔ `worker`، دستور زیر را برای پایگاه دادهٔ تازه اجرا کنید:
 
 ```bash
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0001_initial.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0002_external_analytics.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0003_external_episodes.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0004_telegram_bot.sql
-npx wrangler d1 execute podcast-platform-db --remote --file ../migrations/0005_redirect_safety.sql
+npx wrangler d1 migrations apply podcast-platform-db --remote
 ```
 
-در دستورها، `podcast-platform-db` را با مقدار واقعی `database_name` خودتان جایگزین کنید. هر مهاجرت را فقط یک بار اجرا کنید. برای پایگاه دادهٔ موجود، ابتدا بررسی کنید کدام مهاجرت‌ها قبلاً اجرا شده‌اند.
+نام `podcast-platform-db` باید با مقدار `database_name` در فایل تنظیمات یکسان باشد. Wrangler فایل‌های مهاجرت را از پوشهٔ تعریف‌شده در `migrations_dir` به ترتیب اجرا و سابقهٔ اجرای آن‌ها را ثبت می‌کند. این دستور را برای پایگاه دادهٔ موجود بدون بررسی سابقهٔ مهاجرت‌ها اجرا نکنید.
 
 ## ۴. تنظیم Secretهای Worker
 
