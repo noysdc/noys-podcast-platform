@@ -8,11 +8,18 @@ function fakeDb() {
     calls,
     prepare(sql) {
       return {
+        sql,
+        values: [],
         bind(...values) {
-          return { async run() { calls.push({ sql, values }); } };
+          return {
+            sql, values,
+            async run() { calls.push({ type: "run", sql, values }); },
+            async first() { calls.push({ type: "first", sql, values }); return null; }
+          };
         }
       };
-    }
+    },
+    async batch(statements) { calls.push({ type: "batch", statements }); }
   };
 }
 
@@ -44,10 +51,12 @@ test("registry writes keep podcast scope and preserve existing GUIDs", async () 
   }]);
 
   assert.equal(DB.calls.length, 2);
-  assert.equal(DB.calls[0].values[0], "show-two");
-  assert.doesNotMatch(DB.calls[1].sql, /guid=excluded\.guid/);
-  assert.equal((DB.calls[1].sql.match(/\?/g) || []).length, DB.calls[1].values.length);
-  assert.equal(DB.calls[1].values[0], "show-two");
+  assert.equal(DB.calls[0].type, "first");
+  assert.equal(DB.calls[1].type, "batch");
+  assert.equal(DB.calls[1].statements.length, 2);
+  assert.equal(DB.calls[1].statements[0].values[0], "show-two");
+  assert.doesNotMatch(DB.calls[1].statements[1].sql, /guid=excluded\.guid/);
+  assert.equal((DB.calls[1].statements[1].sql.match(/\?/g) || []).length, DB.calls[1].statements[1].values.length);
 });
 
 test("front matter parser reads the template's YAML metadata and leaves body separate", () => {
@@ -104,4 +113,27 @@ test("chapter timestamps must start at zero and remain within audio duration", (
   assert.equal(validateEpisodeMetadata(valid, show).chapters.items.length, 2);
   const invalid = { ...valid, chapters: { items: [{ title: "Not zero", start_seconds: 5 }] } };
   assert.throws(() => validateEpisodeMetadata(invalid, show), /first chapter must start at zero/);
+});
+
+
+test("loadEpisodes skips malformed metadata and keeps valid published episodes", async () => {
+  const originalFetch = globalThis.fetch;
+  const invalid = { ...publishedEpisode, episode_id: "broken", audio: { ...publishedEpisode.audio, path: "/sample/audio/wrong" } };
+  try {
+    globalThis.fetch = async () => Response.json({
+      version: 1,
+      podcast_slug: "sample",
+      episodes: [
+        { file: "valid.md", metadata: publishedEpisode },
+        { file: "broken.md", metadata: invalid }
+      ]
+    });
+    const { loadEpisodes } = await import("../src/episodes.js");
+    const loaded = await loadEpisodes({
+      GITHUB_OWNER: "example", GITHUB_REPO: "podcasts", GITHUB_TOKEN: "read-token"
+    }, show);
+    assert.deepEqual(loaded.map(item => item.episode_id), ["episode-001"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
