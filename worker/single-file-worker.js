@@ -9548,7 +9548,7 @@ async function runScheduledChecks(env) {
       signal: AbortSignal.timeout(15e3)
     });
     const body = response.ok ? await response.text() : "";
-    const valid = response.ok && /<rss\\b|<feed\\b/i.test(body);
+    const valid = response.ok && /<rss\b|<feed\b/i.test(body);
     await record(
       env,
       podcastId,
