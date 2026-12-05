@@ -328,20 +328,78 @@ Also test an audio HEAD request. See the [installation guide](docs/en/installati
 - Audio files: currently stored as GitHub Release assets
 - Operational and analytics data: Cloudflare D1
 
-## Publishing an episode
+## Publish your first episode
 
-Episode publishing is handled through GitHub Actions:
+Each episode requires a matching audio asset and Markdown file. For this example, the audio filename is `episode-001.mp3` and the podcast slug is `my-show`.
 
-1. Create an episode Markdown file under `podcasts/{slug}/episodes/`.
-2. Complete its YAML front matter using the template, including title, description, identifier, status, audio filename, and release tag.
-3. Upload the audio file to a GitHub Release using the exact filename referenced in the metadata.
-4. Open Actions and run **Publish podcast episode**, providing the Markdown file path.
-5. The publishing script checks the audio asset, filename match, Release information, and audio duration, then writes technical metadata back to the Markdown file.
-6. Review the result and set the episode to published or scheduled before committing the final changes.
+### 1. Create a GitHub Release and upload the audio
 
-Draft and archived episodes are excluded from the public feed. Do not change a published episode's stable identifier without a migration plan.
+1. In your repository, open **Releases → Draft a new release**.
+2. Create a unique tag, for example `ep-001`.
+3. Upload the audio file using a simple filename such as `episode-001.mp3`.
+4. Publish the Release; the audio asset must not remain in a draft release.
 
-More details: [Episode publishing](docs/en/publishing.md).
+### 2. Create the episode Markdown file
+
+Copy `podcasts/my-show/episodes/_template.md` and name the copy exactly `episode-001.md`. Complete its YAML front matter. Minimal example:
+
+```yaml
+---
+title: "Episode title"
+description: |
+  Public episode description shown in the RSS feed.
+release_tag: "ep-001"
+audio_file: "episode-001.mp3"
+status: "published"
+published_at: ""
+episode_number: 1
+season_number: 1
+episode_type: "full"
+explicit: false
+tags: []
+---
+Additional episode notes or show notes
+```
+
+Notes:
+
+- The Markdown filename and audio filename, without their extensions, must match exactly.
+- `release_tag` must match the GitHub Release tag.
+- Valid statuses are `draft`, `scheduled`, `published`, and `archived`.
+- For a scheduled release, set `status: "scheduled"` and a future ISO 8601 timestamp in `published_at`, e.g. `2026-12-20T09:00:00Z`.
+- If status is `published` and `published_at` is empty, the workflow records the publication time.
+- Draft and archived episodes are excluded from the public feed.
+- Do not casually change `episode_id` or `guid` after publication.
+- Edit YAML carefully; malformed metadata can prevent the feed from being generated.
+
+### 3. Run the publishing workflow
+
+1. Commit and push the Markdown file.
+2. In GitHub, open **Actions → Publish podcast episode → Run workflow**.
+3. Enter the exact file path in the `markdown_path` input:
+
+```text
+podcasts/my-show/episodes/episode-001.md
+```
+
+The workflow locates and verifies the Release audio asset, reads its duration and size, writes the episode ID and technical metadata into the Markdown file, rebuilds the episode index and RSS feed, and commits the generated changes to `main`.
+
+### 4. Verify the result
+
+After the workflow succeeds, open your feed:
+
+```text
+https://YOUR-WORKER/my-show/feed.xml
+```
+
+A short delay may occur because of feed caching. The episode audio route follows this pattern:
+
+```text
+https://YOUR-WORKER/my-show/audio/EPISODE-ID
+```
+
+Later changes to episode metadata trigger the episode-index workflow automatically. Technical details: [Episode publishing](docs/en/publishing.md).
+
 
 ## Public endpoints
 
