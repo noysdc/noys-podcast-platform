@@ -137,3 +137,10 @@ test("loadEpisodes skips malformed metadata and keeps valid published episodes",
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("front matter parser accepts UTF-8 BOM and Windows CRLF files", () => {
+  const parsed = parseEpisode("\uFEFF---\r\ntitle: Windows file\r\nstatus: draft\r\n---\r\nBody");
+  assert.equal(parsed.title, "Windows file");
+  assert.equal(parsed.status, "draft");
+});
