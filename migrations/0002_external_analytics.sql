@@ -1,4 +1,4 @@
--- Podcast Platform Podcast Platform — external podcast analytics
+-- Podcast Platform — external podcast analytics
 -- External podcasts are read-only analytics sources. Audio is never proxied or hosted here.
 -- Provider credentials must NEVER be stored in D1 or committed to Git.
 
