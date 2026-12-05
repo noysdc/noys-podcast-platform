@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFeed, validatePublicFeedUrl } from "../src/external.js";
+import { parseFeed, validatePublicFeedUrl, handleExternalPodcastAdmin } from "../src/external.js";
 
 test("RSS 2.0 metadata and episodes are normalized", () => {
   const feed = parseFeed(`<?xml version="1.0"?><rss version="2.0"><channel>
@@ -38,6 +38,11 @@ test("RSS URL validation requires public HTTPS hostnames", () => {
     "https://[::1]/feed.xml",
     "https://[::ffff:127.0.0.1]/feed.xml",
     "https://localhost/feed.xml",
+    "https://localhost./feed.xml",
+    "https://intranet/feed.xml",
+    "https://metadata/feed.xml",
+    "https://127.0.0.1.nip.io/feed.xml",
+    "https://127.0.0.1.sslip.io/feed.xml",
     "https://metadata.google.internal/feed.xml",
     "https://user:pass@feeds.example.org/feed.xml",
     "https://feeds.example.org:8443/feed.xml"
@@ -89,4 +94,31 @@ test("external RSS import writes episode rows through a small number of D1 batch
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("external RSS admin route verifies the configured bearer token", async () => {
+  const env = {
+    EXTERNAL_ADMIN_TOKEN: "a-long-random-admin-token",
+    DB: {
+      prepare() {
+        return { async all() { return { results: [] }; } };
+      }
+    }
+  };
+  const authorized = await handleExternalPodcastAdmin(
+    new Request("https://worker.example/admin/external-podcasts", {
+      headers: { authorization: "Bearer a-long-random-admin-token" }
+    }),
+    env
+  );
+  assert.equal(authorized.status, 200);
+
+  const rejected = await handleExternalPodcastAdmin(
+    new Request("https://worker.example/admin/external-podcasts", {
+      headers: { authorization: "Bearer wrong-token" }
+    }),
+    env
+  );
+  assert.equal(rejected.status, 401);
 });
