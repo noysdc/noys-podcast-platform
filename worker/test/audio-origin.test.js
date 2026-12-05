@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getReleaseAsset } from "../src/github.js";
 
-const env = { GITHUB_OWNER: "example-owner", GITHUB_REPO: "sample-podcast-repository" };
+const env = { GITHUB_OWNER: "example-owner", GITHUB_REPO: "sample-podcast-repository", GITHUB_TOKEN: "read-token" };
 
 function mockReleaseFetch(assetResponse) {
   const calls = [];
@@ -86,6 +86,36 @@ test("audio HEAD uses the published byte length without a network request", asyn
     assert.equal(response.headers.get("content-length"), "250000000");
     assert.equal(response.headers.get("accept-ranges"), "bytes");
     assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("private Release audio reuses a cached signed URL across Range requests", async () => {
+  const originalFetch = globalThis.fetch;
+  const assetApiUrl = "https://api.github.com/repos/example-owner/sample-podcast-repository/releases/assets/987654321";
+  const signedUrl = "https://objects.githubusercontent.com/private-release/signed-asset-token";
+  const calls = [];
+  try {
+    globalThis.fetch = async (url, options = {}) => {
+      calls.push({ url: String(url), options });
+      if (String(url) === assetApiUrl) {
+        return new Response(null, { status: 302, headers: { location: signedUrl } });
+      }
+      return new Response("partial", {
+        status: 206,
+        headers: { "content-range": "bytes 0-6/100", "content-length": "7" }
+      });
+    };
+    const first = await getReleaseAsset(env, "release:v1/episode.mp3", "bytes=0-6", "GET", null, null, 100, assetApiUrl);
+    const second = await getReleaseAsset(env, "release:v1/episode.mp3", "bytes=7-13", "GET", null, null, 100, assetApiUrl);
+    assert.equal(first.status, 206);
+    assert.equal(second.status, 206);
+    assert.equal(calls.filter(call => call.url === assetApiUrl).length, 1);
+    assert.equal(calls.filter(call => call.url === signedUrl).length, 2);
+    assert.equal(calls[1].options.headers.Range, "bytes=0-6");
+    assert.equal(calls[2].options.headers.Range, "bytes=7-13");
   } finally {
     globalThis.fetch = originalFetch;
   }
