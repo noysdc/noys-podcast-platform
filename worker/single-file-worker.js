@@ -9568,7 +9568,6 @@ async function runScheduledChecks(env) {
     const episode = episodes[0];
     if (!episode) {
       await record(env, podcastId, "audio", "latest published episode", "warning", "No published episode is available for an audio-origin check.");
-      issues.push("\u0647\u0646\u0648\u0632 \u0627\u067E\u06CC\u0632\u0648\u062F \u0645\u0646\u062A\u0634\u0631\u0634\u062F\u0647\u200C\u0627\u06CC \u0628\u0631\u0627\u06CC \u0628\u0631\u0631\u0633\u06CC \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.");
     } else {
       const request = new Request(new URL(episode.audio.path, origin), {
         method: "HEAD",
