@@ -97,7 +97,7 @@ async function fetchSignedReleaseAsset(env, assetApiUrl, rangeHeader, ifRangeHea
     const cached = !refresh && releaseAssetRedirectCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return { url: cached.url };
     const response = await fetch(cacheKey, {
-      headers: headers(env, { Accept: "application/octet-stream" }),
+      headers: headers(env, { Accept: "application/octet-stream", ...(rangeHeader ? { Range: rangeHeader } : {}), ...(ifRangeHeader ? { "If-Range": ifRangeHeader } : {}) }),
       redirect: "manual"
     });
     if (response.status === 302 || response.status === 301 || response.status === 303) {
@@ -112,7 +112,10 @@ async function fetchSignedReleaseAsset(env, assetApiUrl, rangeHeader, ifRangeHea
     return { response };
   };
   let target = await download(false);
-  if (target.response) return target.response;
+  if (target.response) {
+    if (rangeHeader && target.response.status === 200) throw new Error("GitHub Release API ignored the Range request.");
+    return target.response;
+  }
   const requestHeaders = {
     ...(rangeHeader ? { Range: rangeHeader } : {}),
     ...(ifRangeHeader ? { "If-Range": ifRangeHeader } : {})
@@ -121,7 +124,10 @@ async function fetchSignedReleaseAsset(env, assetApiUrl, rangeHeader, ifRangeHea
   if (response.status === 403 || response.status === 404) {
     releaseAssetRedirectCache.delete(cacheKey);
     target = await download(true);
-    if (target.response) return target.response;
+    if (target.response) {
+      if (rangeHeader && target.response.status === 200) throw new Error("GitHub Release API ignored the Range request.");
+      return target.response;
+    }
     response = await fetch(target.url, { headers: requestHeaders, redirect: "follow" });
   }
   if (!response.ok && response.status !== 416) throw new Error(`Signed GitHub Release download returned HTTP ${response.status}`);
