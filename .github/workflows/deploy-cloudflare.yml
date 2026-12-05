@@ -76,10 +76,10 @@ jobs:
           CONFIG="worker/wrangler.toml"
           DB_ID="$(sed -nE 's/^[[:space:]]*database_id[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$CONFIG" | head -n1)"
           if [ -z "$DB_ID" ] || [ "$DB_ID" = "00000000-0000-4000-8000-000000000000" ]; then
-            D1_JSON="$(npx wrangler d1 list --json)"
+            D1_JSON="$(./worker/node_modules/.bin/wrangler d1 list --json)"
             DB_ID="$(printf '%s' "$D1_JSON" | jq -r '(.result // .)[]? | select(.name == "podcast-platform-db") | (.uuid // .database_id // .id // empty)' | head -n1)"
             if [ -z "$DB_ID" ]; then
-              CREATE_OUTPUT="$(npx wrangler d1 create podcast-platform-db 2>&1)"
+              CREATE_OUTPUT="$(./worker/node_modules/.bin/wrangler d1 create podcast-platform-db 2>&1)"
               printf '%s\n' "$CREATE_OUTPUT"
               DB_ID="$(printf '%s' "$CREATE_OUTPUT" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n1)"
             fi
