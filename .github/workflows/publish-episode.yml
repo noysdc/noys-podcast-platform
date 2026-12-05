@@ -44,6 +44,7 @@ jobs:
       - name: Rebuild podcast episode index
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/build-episode-index.mjs
 
       - name: Commit updated episode Markdown and index
