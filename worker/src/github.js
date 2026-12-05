@@ -68,19 +68,19 @@ export async function getPodcastEpisodes(env, slug) {
     }));
   }
 }
-export async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null) {
+export async function getReleaseAsset(env, storageKey, rangeHeader, method = "GET", ifRangeHeader = null, browserDownloadUrl = null, lengthBytes = null) {
   const match = /^release:([^/]+)\/(.+)$/.exec(storageKey || "");
   if (!match) throw new Error("Unsupported audio storage_key. Expected release:TAG/ASSET_FILENAME.");
   const [, tag, filename] = match;
-  if (arguments.length > 5 && arguments[5]) {
-    const downloadUrl = new URL(arguments[5]);
+  if (browserDownloadUrl) {
+    const downloadUrl = new URL(browserDownloadUrl);
     if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" ||
         !downloadUrl.pathname.includes("/releases/download/")) {
       throw new Error("Invalid GitHub Release browser_download_url.");
     }
     if (method === "HEAD") return new Response(null, { status: 200, headers: {
       "Content-Type": "application/octet-stream",
-      ...(Number.isSafeInteger(arguments[6]) && arguments[6] > 0 ? { "Content-Length": String(arguments[6]) } : {}),
+      ...(Number.isSafeInteger(lengthBytes) && lengthBytes > 0 ? { "Content-Length": String(lengthBytes) } : {}),
       "Accept-Ranges": "bytes"
     }});
     const direct = await fetch(downloadUrl.toString(), {
