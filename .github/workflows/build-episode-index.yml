@@ -41,7 +41,7 @@ jobs:
 
       - name: Commit generated indexes
         run: |
-          git add -- 'podcasts/**/episodes.json'
+          git add -- 'podcasts/**/episodes.json' 'podcasts/**/feed.xml'
           if git diff --cached --quiet; then
             echo "Episode indexes are already up to date."
             exit 0
