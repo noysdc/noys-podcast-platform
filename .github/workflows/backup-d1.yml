@@ -1,4 +1,4 @@
-name: Backup Podcast Platform D1 database
+name: Backup D1 database
 
 on:
   workflow_dispatch:
@@ -18,19 +18,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate backup configuration
+        env:
+          D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$D1_DATABASE_NAME" || { echo "Repository variable D1_DATABASE_NAME is required."; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Secret CLOUDFLARE_API_TOKEN is required."; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Secret CLOUDFLARE_ACCOUNT_ID is required."; exit 1; }
       - name: Install Wrangler
         run: npm install --global wrangler@4.45.0
       - name: Export remote D1 database
         working-directory: worker
         env:
+          D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           mkdir -p ../backup
-          wrangler d1 export Podcast Platform-podcast-rss-db --remote --output ../backup/Podcast Platform-podcast-rss.sql
+          wrangler d1 export "$D1_DATABASE_NAME" --remote --output ../backup/podcast-d1.sql
       - uses: actions/upload-artifact@v4
         with:
-          name: Podcast Platform-d1-backup-${{ github.run_id }}
-          path: backup/Podcast Platform-podcast-rss.sql
+          name: podcast-d1-backup-${{ github.run_id }}
+          path: backup/podcast-d1.sql
           if-no-files-found: error
           retention-days: 30
