@@ -6433,6 +6433,10 @@ var EPISODE_STATUSES = /* @__PURE__ */ new Set(["draft", "scheduled", "published
 var EPISODE_TYPES = /* @__PURE__ */ new Set(["full", "trailer", "bonus"]);
 var ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,99}$/;
 function parseEpisode(source) {
+  if (typeof source === "string") {
+    if (source.charCodeAt(0) === 65279) source = source.slice(1);
+    source = source.replace(/\r\n?/g, "\n");
+  }
   if (typeof source !== "string" || !source.startsWith("---\n")) {
     throw new Error("Episode file is missing YAML front matter.");
   }
@@ -6532,11 +6536,18 @@ async function loadEpisodes(env, show) {
   const sources = await getPodcastEpisodes(env, show.slug);
   const now = Date.now();
   const valid = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  const seenGuids = /* @__PURE__ */ new Set();
   for (const source of sources) {
     try {
       const ep = source && typeof source === "object" && source.metadata ? source.metadata : source && typeof source === "object" && source.source ? parseEpisode(source.source) : parseEpisode(source);
       const normalized = validateEpisodeMetadata(ep, show, now);
-      if (normalized) valid.push(normalized);
+      if (!normalized) continue;
+      if (seenIds.has(normalized.episode_id)) throw new Error("Duplicate episode_id: " + normalized.episode_id);
+      if (seenGuids.has(normalized.guid)) throw new Error("Duplicate episode GUID: " + normalized.guid);
+      seenIds.add(normalized.episode_id);
+      seenGuids.add(normalized.guid);
+      valid.push(normalized);
     } catch (error) {
       console.warn("Skipping invalid podcast episode", {
         podcast: show.slug,
@@ -8504,8 +8515,8 @@ function validatePublicFeedUrl(raw) {
     throw new Error("RSS_URL_INVALID");
   }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("RSS_URL_NOT_ALLOWED");
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host === "metadata.google.internal" || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host || !host.includes(".") || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host === "metadata.google.internal" || host.endsWith(".nip.io") || host.endsWith(".sslip.io") || /^\d+(?:\.\d+){0,3}$/.test(host) || host.includes(":")) {
     throw new Error("RSS_HOST_NOT_ALLOWED");
   }
   url.hash = "";
@@ -8620,16 +8631,19 @@ async function ingestExternalRss(db, rawUrl) {
     throw error;
   }
 }
-function authorized(request, env) {
+async function authorized(request, env) {
   const expected = env.EXTERNAL_ADMIN_TOKEN || "";
   const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!expected || supplied.length !== expected.length) return false;
+  if (new TextEncoder().encode(expected).byteLength < 32) return false;
+  const encoder = new TextEncoder();
+  const expectedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(expected)));
+  const suppliedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(supplied)));
   let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  for (let i = 0; i < expectedHash.length; i++) diff |= expectedHash[i] ^ suppliedHash[i];
   return diff === 0;
 }
 async function handleExternalPodcastAdmin(request, env) {
-  if (!authorized(request, env)) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!await authorized(request, env)) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   if (!env.DB) return new Response(JSON.stringify({ error: "Database unavailable" }), { status: 503, headers: { "content-type": "application/json" } });
   if (request.method === "GET") {
     const result = await env.DB.prepare(`SELECT external_podcast_id,title,rss_url,provider_key,status,auth_status,last_rss_sync_at,last_analytics_sync_at,last_sync_error,created_at
@@ -8637,9 +8651,13 @@ async function handleExternalPodcastAdmin(request, env) {
     return new Response(JSON.stringify({ podcasts: result.results || [] }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
   if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, POST" } });
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 4096) return new Response(JSON.stringify({ error: "Request body too large" }), { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   let body;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 4096) return new Response(JSON.stringify({ error: "Request body too large" }), { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    body = JSON.parse(raw);
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), { status: 400, headers: { "content-type": "application/json" } });
   }
