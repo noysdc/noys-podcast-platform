@@ -1,7 +1,7 @@
 const API = "https://api.github.com";
 const headers = (env, extra = {}) => ({
   "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
-  "User-Agent": "Podcast Platform-Podcast-Worker",
+  "User-Agent": "Podcast-Platform-Worker",
   ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}), ...extra
 });
 async function githubResponse(url, env, extra = {}) {
