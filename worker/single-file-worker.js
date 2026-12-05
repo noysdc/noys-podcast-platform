@@ -9483,11 +9483,39 @@ async function record(env, podcastId, type, target, status, details) {
   await env.DB.prepare(`INSERT INTO system_checks(podcast_id,check_type,target,status,details)
     VALUES(?,?,?,?,?)`).bind(podcastId || null, type, target, status, String(details || "").slice(0, 500)).run();
 }
+async function notifyAdmin(env, message) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_ADMIN_CHAT_ID) return false;
+  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_ADMIN_CHAT_ID, text: message, disable_web_page_preview: true })
+  });
+  if (!response.ok) throw new Error(`Telegram alert failed (HTTP ${response.status}).`);
+  return true;
+}
+async function updateAlertState(env, podcastId, issues) {
+  const previous = await env.DB.prepare(`SELECT status FROM system_checks
+    WHERE check_type='database' AND target='scheduled-alert-state'
+    ORDER BY check_id DESC LIMIT 1`).first();
+  if (issues.length && previous?.status !== "error") {
+    const details = issues.map((issue) => `\u2022 ${issue}`).join("\n");
+    await notifyAdmin(env, `\u{1F6A8} \u0647\u0634\u062F\u0627\u0631 \u0633\u0644\u0627\u0645\u062A Podcast Platform
+
+${details}
+
+\u0628\u0631\u0627\u06CC \u062C\u0632\u0626\u06CC\u0627\u062A \u0628\u06CC\u0634\u062A\u0631\u060C \u0628\u062E\u0634 \xAB\u0622\u0645\u0627\u0631 \u0648 \u06AF\u0632\u0627\u0631\u0634\u200C\u0647\u0627 \u2190 \u0633\u0644\u0627\u0645\u062A \u0633\u0631\u0648\u06CC\u0633\xBB \u0631\u0627 \u062F\u0631 \u0631\u0628\u0627\u062A \u0628\u0627\u0632 \u06A9\u0646.`);
+    await record(env, podcastId, "database", "scheduled-alert-state", "error", details);
+  } else if (!issues.length && previous?.status === "error") {
+    await notifyAdmin(env, "\u{1F7E2} \u0633\u0631\u0648\u06CC\u0633 Podcast Platform \u062F\u0648\u0628\u0627\u0631\u0647 \u0633\u0627\u0644\u0645 \u0627\u0633\u062A. \u0628\u0631\u0631\u0633\u06CC \u0632\u0645\u0627\u0646\u200C\u0628\u0646\u062F\u06CC\u200C\u0634\u062F\u0647\u0654 \u0627\u062E\u06CC\u0631 \u0628\u062F\u0648\u0646 \u062E\u0637\u0627 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F.");
+    await record(env, podcastId, "database", "scheduled-alert-state", "ok", "All scheduled health checks recovered.");
+  }
+}
 async function runScheduledChecks(env) {
   if (!env.DB) return { ok: false, reason: "database_binding_missing" };
   const slug = env.PRIMARY_PODCAST_SLUG || "sample";
   const origin = String(env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
   let podcastId = null;
+  const issues = [];
   try {
     await env.DB.prepare("SELECT 1 AS ok").first();
     const row = await env.DB.prepare("SELECT podcast_id FROM podcasts WHERE slug=? LIMIT 1").bind(slug).first();
@@ -9495,10 +9523,23 @@ async function runScheduledChecks(env) {
     await record(env, podcastId, "database", "D1", "ok", "Database query succeeded.");
   } catch (error) {
     console.error("Scheduled database check failed", error);
+    try {
+      await notifyAdmin(env, `\u{1F6A8} \u0647\u0634\u062F\u0627\u0631 \u0633\u0644\u0627\u0645\u062A Podcast Platform
+
+\u0627\u062A\u0635\u0627\u0644 \u0628\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 D1 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F: ${error.message}`);
+    } catch (notifyError) {
+      console.error("Could not send database alert", notifyError);
+    }
     return { ok: false, reason: "database_check_failed" };
   }
   if (!isPublicOriginConfigured(env.PUBLIC_ORIGIN)) {
-    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", "PUBLIC_ORIGIN is not configured or still contains a placeholder.");
+    const issue = "\u0622\u062F\u0631\u0633 \u0639\u0645\u0648\u0645\u06CC Worker (PUBLIC_ORIGIN) \u062A\u0646\u0638\u06CC\u0645 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.";
+    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", issue);
+    try {
+      await updateAlertState(env, podcastId, [issue]);
+    } catch (error) {
+      console.error("Could not update health alert state", error);
+    }
     return { ok: false, reason: "public_origin_missing" };
   }
   try {
@@ -9507,7 +9548,7 @@ async function runScheduledChecks(env) {
       signal: AbortSignal.timeout(15e3)
     });
     const body = response.ok ? await response.text() : "";
-    const valid = response.ok && /<rss\b|<feed\b/i.test(body);
+    const valid = response.ok && /<rss\\b|<feed\\b/i.test(body);
     await record(
       env,
       podcastId,
@@ -9516,12 +9557,10 @@ async function runScheduledChecks(env) {
       valid ? "ok" : "error",
       valid ? `HTTP ${response.status}; feed document detected.` : `Feed check failed with HTTP ${response.status}.`
     );
-    if (!podcastId) {
-      const registered = await env.DB.prepare("SELECT podcast_id FROM podcasts WHERE slug=? LIMIT 1").bind(slug).first();
-      podcastId = registered?.podcast_id || null;
-    }
+    if (!valid) issues.push(`\u0641\u06CC\u062F RSS \u067E\u0627\u0633\u062E \u0645\u0639\u062A\u0628\u0631 \u0646\u062F\u0627\u062F (HTTP ${response.status}).`);
   } catch (error) {
     await record(env, podcastId, "rss", `${origin}/${slug}/feed.xml`, "error", error.message);
+    issues.push(`\u0628\u0631\u0631\u0633\u06CC \u0641\u06CC\u062F RSS \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F: ${error.message}`);
   }
   try {
     const show = await getPodcastConfig(env, slug);
@@ -9529,6 +9568,7 @@ async function runScheduledChecks(env) {
     const episode = episodes[0];
     if (!episode) {
       await record(env, podcastId, "audio", "latest published episode", "warning", "No published episode is available for an audio-origin check.");
+      issues.push("\u0647\u0646\u0648\u0632 \u0627\u067E\u06CC\u0632\u0648\u062F \u0645\u0646\u062A\u0634\u0631\u0634\u062F\u0647\u200C\u0627\u06CC \u0628\u0631\u0627\u06CC \u0628\u0631\u0631\u0633\u06CC \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F.");
     } else {
       const request = new Request(new URL(episode.audio.path, origin), {
         method: "HEAD",
@@ -9544,11 +9584,18 @@ async function runScheduledChecks(env) {
         valid ? "ok" : "error",
         valid ? `HEAD returned HTTP ${response.status}; audio length is available.` : `Audio HEAD check failed with HTTP ${response.status}.`
       );
+      if (!valid) issues.push(`\u0628\u0631\u0631\u0633\u06CC \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u0627\u067E\u06CC\u0632\u0648\u062F ${episode.episode_id} \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F (HTTP ${response.status}).`);
     }
   } catch (error) {
     await record(env, podcastId, "audio", "latest published episode", "error", error.message);
+    issues.push(`\u0628\u0631\u0631\u0633\u06CC \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0648\u062F: ${error.message}`);
   }
-  return { ok: true };
+  try {
+    await updateAlertState(env, podcastId, issues);
+  } catch (error) {
+    console.error("Could not update health alert state", error);
+  }
+  return { ok: issues.length === 0, issues };
 }
 
 // src/index.js
