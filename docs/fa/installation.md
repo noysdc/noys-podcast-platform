@@ -14,8 +14,9 @@
 
 1. مخزن را در حساب GitHub خودتان Fork کنید یا یک کپی مستقل بسازید.
 2. پوشهٔ `podcasts/sample` را برای پادکست خودتان کپی کنید.
-3. فایل `show.json` را با اطلاعات پادکست خودتان تکمیل کنید.
-4. مقدارهای `GITHUB_OWNER`، `GITHUB_REPO`، `PRIMARY_PODCAST_SLUG` و `PUBLIC_ORIGIN` را در `worker/wrangler.toml` تغییر دهید.
+3. فایل `show.json` را با اطلاعات پادکست خودتان تکمیل کنید؛ به‌ویژه مقدار `feed_url` باید آدرس کامل فید روی دامنهٔ نهایی Worker باشد.
+4. مقدارهای `GITHUB_OWNER`، `GITHUB_REPO`، `PRIMARY_PODCAST_SLUG` و `PUBLIC_ORIGIN` را در `worker/wrangler.toml` تغییر دهید. مقدار `PUBLIC_ORIGIN` فقط ریشهٔ دامنه است؛ برای نمونه `https://your-worker.your-subdomain.workers.dev`.
+5. مقدار `feed_url` در `podcasts/{slug}/show.json` را به شکل `https://your-worker.your-subdomain.workers.dev/{slug}/feed.xml` تنظیم کنید. دامنهٔ آن باید با `PUBLIC_ORIGIN` یکسان باشد. هیچ‌کدام از مقدارهای نمونه مانند `YOUR-WORKER` را باقی نگذارید.
 
 ## ۲. ساخت پایگاه داده
 
