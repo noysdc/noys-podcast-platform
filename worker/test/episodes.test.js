@@ -125,6 +125,7 @@ test("loadEpisodes skips malformed metadata and keeps valid published episodes",
       podcast_slug: "sample",
       episodes: [
         { file: "valid.md", metadata: publishedEpisode },
+        { file: "duplicate.md", metadata: { ...publishedEpisode, title: "Duplicate episode document" } },
         { file: "broken.md", metadata: invalid }
       ]
     });
