@@ -22,3 +22,65 @@ test("unknown and malformed paths do not resolve", () => {
   assert.equal(routeFor("/show-two/audio/", env), null);
   assert.equal(routeFor("/not-a-route", env), null);
 });
+
+
+test("feed route serves a prebuilt RSS document with ETag and does not write on HEAD", async () => {
+  const { default: worker } = await import("../src/index.js");
+  const originalFetch = globalThis.fetch;
+  const databaseCalls = [];
+  const rss = '<?xml version="1.0"?><rss version="2.0"><channel><title>Feed Test</title></channel></rss>';
+  const env = {
+    GITHUB_OWNER: "example-owner",
+    GITHUB_REPO: "podcast-platform",
+    GITHUB_BRANCH: "main",
+    GITHUB_TOKEN: "read-token",
+    PUBLIC_ORIGIN: "https://worker.example",
+    DB: {
+      prepare(sql) {
+        return {
+          bind(...values) {
+            return {
+              async first() {
+                databaseCalls.push({ type: "first", sql, values });
+                return { found: 1 };
+              },
+              async run() { databaseCalls.push({ type: "run", sql, values }); }
+            };
+          }
+        };
+      }
+    }
+  };
+  try {
+    globalThis.fetch = async url => {
+      const target = String(url);
+      if (target.includes("/contents/podcasts/feed-test/show.json")) {
+        return new Response(JSON.stringify({
+          podcast_id: "feed-test", slug: "feed-test", title: "Feed Test",
+          website_url: "https://show.example", feed_url: "https://worker.example/feed-test/feed.xml"
+        }), { status: 200 });
+      }
+      if (target.includes("/contents/podcasts/feed-test/feed.xml")) {
+        return new Response(rss, { status: 200, headers: { etag: '"rss-v1"' } });
+      }
+      throw new Error("Unexpected fetch " + target);
+    };
+
+    const first = await worker.fetch(new Request("https://worker.example/feed-test/feed.xml"), env);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("etag"), '"rss-v1"');
+    assert.equal(await first.text(), rss);
+
+    const conditional = await worker.fetch(new Request("https://worker.example/feed-test/feed.xml", {
+      headers: { "if-none-match": '"rss-v1"' }
+    }), env);
+    assert.equal(conditional.status, 304);
+
+    const beforeHead = databaseCalls.length;
+    const head = await worker.fetch(new Request("https://worker.example/feed-test/feed.xml", { method: "HEAD" }), env);
+    assert.equal(head.status, 200);
+    assert.equal(databaseCalls.length, beforeHead);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
