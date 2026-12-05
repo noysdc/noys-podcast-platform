@@ -4,7 +4,7 @@ import { fetchFeed, parseFeed, validatePublicFeedUrl } from "./external.js";
 import { feedRedirectPaths, validateRedirectDestination } from "./redirects.js";
 
 const API = "https://api.github.com";
-const ROOT = "podcasts";
+const root = env => env.PODCASTS_PATH || "podcasts";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 
 function json(data, status = 200) {
@@ -115,7 +115,7 @@ async function getAction(env, actionKey) {
     .bind(actionKey, new Date().toISOString()).first();
 }
 async function listEpisodeFiles(env, slug) {
-  const items = await githubGet(env, `${ROOT}/${slug}/episodes`);
+  const items = await githubGet(env, `${root(env)}/${slug}/episodes`);
   if (!Array.isArray(items)) throw new Error("پوشهٔ اپیزودها پیدا نشد.");
   const files = items.filter(x => x.type === "file" && x.name.endsWith(".md") && !x.name.startsWith("_") && x.name.toLowerCase() !== "readme.md");
   const result = [];
@@ -363,7 +363,7 @@ async function showEpisodeAnalytics(env, chatId, index, days=7) {
 
 async function loadPrimaryShow(env) {
   const slug = env.PRIMARY_PODCAST_SLUG || "sample";
-  const file = await githubGet(env, `${ROOT}/${slug}/show.json`);
+  const file = await githubGet(env, `${root(env)}/${slug}/show.json`);
   const show = JSON.parse(file.content);
   if (!show.podcast_id || show.slug !== slug) throw new Error("پیکربندی پادکست معتبر نیست.");
   await env.DB.prepare(`INSERT INTO podcasts(podcast_id,slug,title,status) VALUES(?,?,?,?)
@@ -486,7 +486,7 @@ async function importIncomingBatch(env, chatId, rawUrl, offset = 0) {
     };
     const body = "\n\n## متن اپیزود\n\n[متن اپیزود پس از انتقال صوت و آماده‌سازی تکمیل شود.]\n";
     try {
-      await githubWrite(env, `${ROOT}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft");
+      await githubWrite(env, `${root(env)}/${show.slug}/episodes/${basename}.md`, renderDocument(metadata, body), "Telegram: import RSS episode draft");
       created++; knownGuids.add(episode.guid);
     } catch (error) {
       if (error.message === "CONFLICT") skipped++;
