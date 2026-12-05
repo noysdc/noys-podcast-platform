@@ -12,7 +12,7 @@ export function validateRedirectDestination(raw, publicOrigin = "") {
   return url;
 }
 
-export function feedRedirectPaths(slug, primarySlug = "Podcast Platform") {
+export function feedRedirectPaths(slug, primarySlug = "sample") {
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(slug || ""))) {
     throw new Error("REDIRECT_SLUG_INVALID");
   }
