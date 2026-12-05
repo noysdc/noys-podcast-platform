@@ -432,9 +432,43 @@ Test recovery against a new, disposable database first. Full instructions: [Back
 
 ## Optional Telegram bot
 
-The Telegram bot is optional and provides selected administrative operations and reports. To enable it, configure the bot token, webhook secret, and authorized administrator identifiers as secrets. Episode Markdown files in GitHub remain the source of truth for episode metadata.
+The Telegram bot is a private administration interface and is not required for RSS delivery. To enable it, message [@BotFather](https://t.me/BotFather), run `/newbot`, and copy the bot token.
 
-Setup guide: [Telegram bot](docs/en/telegram.md).
+### Configure the administrator
+
+1. Open a private chat with your bot and send `/start`.
+2. To retrieve the administrator IDs, temporarily remove any existing webhook first, then open this URL in a browser with your bot token:
+
+```text
+https://api.telegram.org/bot<BOT-TOKEN>/getUpdates
+```
+
+3. In the response, `message.from.id` is the administrator's user ID and `message.chat.id` is the private chat ID. Save them as `TELEGRAM_ADMIN_USER_ID` and `TELEGRAM_ADMIN_CHAT_ID`.
+4. Generate a strong random value for `TELEGRAM_WEBHOOK_SECRET`.
+5. Add the secrets to your Worker:
+
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+npx wrangler secret put TELEGRAM_ADMIN_USER_ID
+npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID
+npx wrangler secret put GITHUB_WRITE_TOKEN
+```
+
+### Register the webhook
+
+Register the webhook on your own Worker domain. Replace the domain and secret with your actual values:
+
+```bash
+curl -X POST "https://api.telegram.org/bot<BOT-TOKEN>/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR-WEBHOOK-SECRET","allowed_updates":["message","callback_query"]}'
+```
+
+A successful response should include `"ok": true`. Then send `/start` to your bot.
+
+The bot's capabilities depend on the current project version and include selected episode-administration operations and reports. Only the configured administrator and private chat should be authorized. Test webhook handling and access restrictions before production use. More details: [Telegram bot](docs/en/telegram.md).
+
 
 ## English documentation
 
