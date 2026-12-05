@@ -6,11 +6,12 @@ function database() {
   return { prepare() { return { async first() { return { ok: 1 }; } }; } };
 }
 
-test("health accepts a public GitHub repository without a read token", async () => {
+test("health requires authenticated GitHub reads even for a public repository", async () => {
   const response = await worker.fetch(new Request("https://worker.example/health"), {
     DB: database(),
     GITHUB_OWNER: "sample-owner",
     GITHUB_REPO: "sample-repo",
+    GITHUB_TOKEN: "read-token",
     PUBLIC_ORIGIN: "https://worker.example"
   });
   assert.equal(response.status, 200);
