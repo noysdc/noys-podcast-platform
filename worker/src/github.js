@@ -31,6 +31,20 @@ export async function getPodcastConfig(env, slug) {
   const root = env.PODCASTS_PATH || "podcasts";
   const show = await repositoryFileJson(env, `${root}/${slug}/show.json`);
   if (show.slug !== slug || !show.podcast_id) throw new Error(`Podcast config identity mismatch for ${slug}`);
+  for (const field of ["website_url", "feed_url"]) {
+    let parsed;
+    try { parsed = new URL(show[field]); } catch { throw new Error(`Podcast ${field} must be a complete public URL.`); }
+    if (!["http:", "https:"].includes(parsed.protocol) || /example\\.com|YOUR[-_ ]|REPLACE[-_ ]WITH/i.test(show[field])) {
+      throw new Error(`Replace the sample placeholder in podcast ${field} before publishing.`);
+    }
+  }
+  if (show.image_url) {
+    let image;
+    try { image = new URL(show.image_url); } catch { throw new Error("Podcast image_url must be a complete URL."); }
+    if (!["http:", "https:"].includes(image.protocol) || /example\\.com|YOUR[-_ ]|REPLACE[-_ ]WITH/i.test(show.image_url)) {
+      throw new Error("Replace the sample placeholder in podcast image_url before publishing.");
+    }
+  }
   return show;
 }
 
