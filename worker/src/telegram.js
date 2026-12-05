@@ -1,5 +1,4 @@
 import { parse, stringify } from "yaml";
-import { renderDailyChart, renderRankChart } from "./telegram-charts.js";
 import { fetchFeed, parseFeed, validatePublicFeedUrl } from "./external.js";
 import { feedRedirectPaths, validateRedirectDestination } from "./redirects.js";
 
@@ -291,17 +290,7 @@ export function formatAnalyticsMessage(report, days = 7) {
   ].join("\n");
 }
 
-async function sendPhoto(env, chatId, photoBytes, caption, replyMarkup) {
-  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
-  const form = new FormData();
-  form.set("chat_id", String(chatId));
-  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample-analytics.png");
-  form.set("caption", caption.slice(0, 1000));
-  if (replyMarkup) form.set("reply_markup", JSON.stringify(replyMarkup));
-  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
-  if (!response.ok) throw new Error(`Telegram sendPhoto failed (${response.status}).`);
-  return response.json();
-}
+
 function analyticsKeyboard(days, page = "overview", episodes = []) {
   const pages = [
     [{ text: "نمای کلی", callback_data: `stats:overview:${days}` }, { text: "روند زمانی", callback_data: `stats:trend:${days}` }],
@@ -356,17 +345,10 @@ async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
         .bind(report.podcast.podcast_id).all();
       report.systemChecks = checks?.results || [];
     }
-    const caption=analyticsCaption(report,days,page);
-    const markup=analyticsKeyboard(days,page,report.episodes||[]);
-    let png;
-    if(page==="episodes") png=await renderRankChart(report.episodes||[],"TOP EPISODES");
-    else if(page==="apps") png=await renderRankChart(report.apps||[],"TOP APPS");
-    else if(page==="countries") png=await renderRankChart(report.countries||[],"TOP COUNTRIES");
-    else png=await renderDailyChart(report.daily||[]);
-    return sendPhoto(env,chatId,png,caption,markup);
+    return send(env, chatId, analyticsCaption(report, days, page), analyticsKeyboard(days, page, report.episodes || []));
   } catch(error) {
     console.error("Telegram analytics page failed",error);
-    return send(env,chatId,"ساخت گزارش تصویری با خطا مواجه شد. گزارش متنی موقت:",analyticsKeyboard(days,page));
+    return send(env,chatId,"گزارش آماری در حال حاضر قابل دریافت نیست.",analyticsKeyboard(days,page));
   }
 }
 async function showEpisodeAnalytics(env, chatId, index, days=7) {
@@ -374,12 +356,9 @@ async function showEpisodeAnalytics(env, chatId, index, days=7) {
     const report=await loadAnalytics(env,env.PRIMARY_PODCAST_SLUG||"sample",days);
     const episode=report.episodes?.[index];
     if(!episode) return send(env,chatId,"این اپیزود در فهرست فعلی پیدا نشد.",analyticsKeyboard(days,"episodes",report.episodes||[]));
-    const daily=await env.DB.prepare(`SELECT stat_date,COALESCE(SUM(valid_request_count),0) AS requests
-      FROM daily_episode_stats WHERE podcast_id=? AND episode_id=? AND stat_date BETWEEN ? AND ?
-      GROUP BY stat_date ORDER BY stat_date ASC`).bind(report.podcast.podcast_id,episode.episode_id,report.range.start,report.range.end).all();
-    const png=await renderDailyChart(daily?.results||[]);
     const n=new Intl.NumberFormat("fa-IR").format(Number(episode.requests||0));
-    return sendPhoto(env,chatId,png,`🎧 ${episode.episode_id}\nدرخواست صوتی موفق در این بازه: ${n}\nاین شاخص تعداد شنونده یا مدت گوش‌دادن نیست.`,keyboard([
+    const ranges=new Intl.NumberFormat("fa-IR").format(Number(episode.range_requests||0));
+    return send(env,chatId,`🎧 ${episode.episode_id}\nدرخواست‌های کامل صوتی در این بازه: ${n}\nدرخواست‌های Range: ${ranges}\nاین شاخص تعداد شنونده یکتا یا مدت گوش‌دادن نیست.`,keyboard([
       [{text:"بازگشت به اپیزودها",callback_data:`stats:episodes:${days}`}],
       [{text:"نمای کلی",callback_data:`stats:overview:${days}`}]
     ]));
