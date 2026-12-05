@@ -1,0 +1,178 @@
+name: Deploy Podcast Platform to Cloudflare
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_origin:
+        description: "Optional public HTTPS URL; leave empty to use this account's workers.dev subdomain"
+        required: false
+        type: string
+      primary_podcast_slug:
+        description: "Primary podcast folder under podcasts/"
+        required: true
+        default: "sample"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: podcast-platform-cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PODCAST_GITHUB_READ_TOKEN: ${{ secrets.PODCAST_GITHUB_READ_TOKEN }}
+      PODCAST_GITHUB_WRITE_TOKEN: ${{ secrets.PODCAST_GITHUB_WRITE_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_ADMIN_USER_ID: ${{ secrets.TELEGRAM_ADMIN_USER_ID }}
+      TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+    steps:
+      - name: Check required credentials without printing their values
+        shell: bash
+        run: |
+          missing=()
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PODCAST_GITHUB_READ_TOKEN PODCAST_GITHUB_WRITE_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_ADMIN_USER_ID TELEGRAM_ADMIN_CHAT_ID TELEGRAM_WEBHOOK_SECRET; do
+            if [ -z "${!key}" ]; then missing+=("$key"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Missing GitHub Actions repository secrets: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          if [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 1 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ]; then
+            echo "TELEGRAM_WEBHOOK_SECRET must be between 1 and 256 characters."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - name: Install locked Worker dependencies
+        working-directory: worker
+        run: npm ci
+
+      - name: Resolve D1 database and public Worker URL
+        id: config
+        shell: bash
+        env:
+          INPUT_PUBLIC_ORIGIN: ${{ inputs.public_origin }}
+          INPUT_PODCAST_SLUG: ${{ inputs.primary_podcast_slug }}
+        run: |
+          set -euo pipefail
+
+          CONFIG="worker/wrangler.toml"
+          DB_ID="$(sed -nE 's/^[[:space:]]*database_id[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$CONFIG" | head -n1)"
+          if [ -z "$DB_ID" ] || [ "$DB_ID" = "00000000-0000-4000-8000-000000000000" ]; then
+            D1_JSON="$(npx wrangler d1 list --json)"
+            DB_ID="$(printf '%s' "$D1_JSON" | jq -r '(.result // .)[]? | select(.name == "podcast-platform-db") | (.uuid // .database_id // .id // empty)' | head -n1)"
+            if [ -z "$DB_ID" ]; then
+              CREATE_OUTPUT="$(npx wrangler d1 create podcast-platform-db 2>&1)"
+              printf '%s\n' "$CREATE_OUTPUT"
+              DB_ID="$(printf '%s' "$CREATE_OUTPUT" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n1)"
+            fi
+          fi
+          if [ -z "$DB_ID" ]; then
+            echo "Could not resolve or create the podcast-platform-db D1 database."
+            exit 1
+          fi
+
+          PUBLIC_ORIGIN="$INPUT_PUBLIC_ORIGIN"
+          if [ -z "$PUBLIC_ORIGIN" ]; then
+            SUBDOMAIN_JSON="$(curl --fail --silent --show-error \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")"
+            SUBDOMAIN="$(printf '%s' "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')"
+            if [ -z "$SUBDOMAIN" ]; then
+              echo "Could not detect a workers.dev subdomain. Supply public_origin in the workflow form or enable workers.dev for this account."
+              exit 1
+            fi
+            PUBLIC_ORIGIN="https://podcast-platform-worker.$SUBDOMAIN.workers.dev"
+          fi
+          case "$PUBLIC_ORIGIN" in https://*) ;; *) echo "public_origin must begin with https://"; exit 1 ;; esac
+          PUBLIC_ORIGIN="${PUBLIC_ORIGIN%/}"
+
+          DB_ID="$DB_ID" PUBLIC_ORIGIN="$PUBLIC_ORIGIN" PODCAST_SLUG="$INPUT_PODCAST_SLUG" node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const path = "worker/wrangler.toml";
+          let text = fs.readFileSync(path, "utf8");
+          text = text.replace(/database_id\s*=\s*"[^"]+"/, `database_id = "${process.env.DB_ID}"`);
+          text = text.replace(/GITHUB_OWNER\s*=\s*"[^"]+"/, 'GITHUB_OWNER = "noysdc"');
+          text = text.replace(/GITHUB_REPO\s*=\s*"[^"]+"/, 'GITHUB_REPO = "noys-podcast-platform"');
+          text = text.replace(/GITHUB_BRANCH\s*=\s*"[^"]+"/, 'GITHUB_BRANCH = "main"');
+          text = text.replace(/PRIMARY_PODCAST_SLUG\s*=\s*"[^"]+"/, `PRIMARY_PODCAST_SLUG = "${process.env.PODCAST_SLUG}"`);
+          text = text.replace(/PUBLIC_ORIGIN\s*=\s*"[^"]+"/, `PUBLIC_ORIGIN = "${process.env.PUBLIC_ORIGIN}"`);
+          fs.writeFileSync(path, text);
+          NODE
+
+          if ! git diff --quiet -- "$CONFIG"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$CONFIG"
+            git commit -m "Configure Cloudflare deployment values"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
+          echo "public_origin=$PUBLIC_ORIGIN" >> "$GITHUB_OUTPUT"
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Apply D1 migrations and deploy Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.45.0"
+          workingDirectory: worker
+          command: d1 migrations apply podcast-platform-db --remote && deploy
+          secrets: |
+            GITHUB_TOKEN
+            GITHUB_WRITE_TOKEN
+            TELEGRAM_BOT_TOKEN
+            TELEGRAM_ADMIN_USER_ID
+            TELEGRAM_ADMIN_CHAT_ID
+            TELEGRAM_WEBHOOK_SECRET
+        env:
+          GITHUB_TOKEN: ${{ secrets.PODCAST_GITHUB_READ_TOKEN }}
+          GITHUB_WRITE_TOKEN: ${{ secrets.PODCAST_GITHUB_WRITE_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_ADMIN_USER_ID: ${{ secrets.TELEGRAM_ADMIN_USER_ID }}
+          TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+
+      - name: Register Telegram webhook
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESPONSE="$(curl --fail --silent --show-error -X POST \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+            --data-urlencode "url=${{ steps.config.outputs.public_origin }}/telegram/webhook" \
+            --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET")"
+          printf '%s' "$RESPONSE" | jq -e '.ok == true' >/dev/null
+          echo "Telegram webhook registered."
+
+      - name: Verify deployed health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error "${{ steps.config.outputs.public_origin }}/health" | jq -e '.status == "ok"' >/dev/null; then
+              echo "Podcast Platform health check passed."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Deployment completed, but /health did not become ready. Check Worker secrets, D1 migrations, GitHub access and PUBLIC_ORIGIN."
+          exit 1
