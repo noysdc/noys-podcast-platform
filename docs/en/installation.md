@@ -57,6 +57,7 @@ Run `npx wrangler secret put NAME` for each secret and enter its value through t
 In the repository settings:
 
 - Add a repository variable named `D1_DATABASE_NAME` containing the database name.
+- Generate an age key pair and save its public recipient as the `BACKUP_AGE_RECIPIENT` repository variable. Keep the private identity offline and secure; never upload it to GitHub. The backup workflow will not run without this variable.
 - Add a secret named `CLOUDFLARE_API_TOKEN` with the permissions required to read and export D1.
 - Add a secret named `CLOUDFLARE_ACCOUNT_ID`.
 
