@@ -199,10 +199,16 @@ export async function ingestExternalRss(db, rawUrl) {
 function authorized(request, env) {
   const expected = env.EXTERNAL_ADMIN_TOKEN || "";
   const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!expected || supplied.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
-  return diff === 0;
+  if (!expected) return false;
+  const encoder = new TextEncoder();
+  return crypto.subtle.digest("SHA-256", encoder.encode(expected)).then(async expectedHash => {
+    const suppliedHash = await crypto.subtle.digest("SHA-256", encoder.encode(supplied));
+    const a = new Uint8Array(expectedHash);
+    const b = new Uint8Array(suppliedHash);
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+  });
 }
 
 export async function handleExternalPodcastAdmin(request, env) {
