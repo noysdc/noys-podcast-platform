@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { routeFor } from "../src/index.js";
 
-const env = { PRIMARY_PODCAST_SLUG: "Podcast Platform" };
+const env = { PRIMARY_PODCAST_SLUG: "sample" };
 
 test("namespaced feed, audio and episode routes resolve to the requested podcast", () => {
   assert.deepEqual(routeFor("/show-two/feed.xml", env), { slug: "show-two", type: "feed" });
@@ -12,9 +12,9 @@ test("namespaced feed, audio and episode routes resolve to the requested podcast
 });
 
 test("legacy routes remain aliases for the primary podcast", () => {
-  assert.deepEqual(routeFor("/feed.xml", env), { slug: "Podcast Platform", type: "feed" });
-  assert.deepEqual(routeFor("/audio/episode-001", env), { slug: "Podcast Platform", type: "audio", episodeId: "episode-001" });
-  assert.deepEqual(routeFor("/e/episode-001", env), { slug: "Podcast Platform", type: "episode", episodeId: "episode-001" });
+  assert.deepEqual(routeFor("/feed.xml", env), { slug: "sample", type: "feed" });
+  assert.deepEqual(routeFor("/audio/episode-001", env), { slug: "sample", type: "audio", episodeId: "episode-001" });
+  assert.deepEqual(routeFor("/e/episode-001", env), { slug: "sample", type: "episode", episodeId: "episode-001" });
 });
 
 test("unknown and malformed paths do not resolve", () => {
