@@ -22,4 +22,4 @@ migrations_dir = "../migrations"
 # Never put tokens or administrator IDs in this file.
 
 [triggers]
-crons = ["0 */6 * * *", "0 9 * * *", "15 9 * * 1"]
+crons = ["0 */6 * * *", "0 9 * * *", "15 9 * * MON"]
