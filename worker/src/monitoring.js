@@ -98,7 +98,7 @@ export async function runScheduledChecks(env) {
 
   try { await updateAlertState(env, podcastId, issues); }
   catch (error) { console.error("Could not update health alert state", error); }
-  return { ok: issues.length === 0, issues };
+  return issues.length ? { ok: false, issues } : { ok: true };
 }
 
 export async function runScheduledAnalyticsReport(env, days) {
