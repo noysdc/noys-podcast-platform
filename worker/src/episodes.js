@@ -177,6 +177,16 @@ export async function syncPodcastRegistry(db, show, episodes) {
   await db.batch(statements);
 }
 
+export async function ensurePodcastRegistered(db, show) {
+  if (!db) return;
+  const existing = await db.prepare("SELECT 1 AS found FROM podcasts WHERE podcast_id=?")
+    .bind(show.podcast_id).first();
+  if (existing) return;
+  await db.prepare(`INSERT INTO podcasts (podcast_id,slug,title,status) VALUES (?,?,?,?)
+    ON CONFLICT(podcast_id) DO NOTHING`)
+    .bind(show.podcast_id, show.slug, show.title, show.status || "active").run();
+}
+
 export async function ensurePodcastEpisodeRegistered(db, show, ep) {
   if (!db) return;
   const existing = await db.prepare("SELECT 1 AS found FROM episodes WHERE podcast_id=? AND episode_id=?")
