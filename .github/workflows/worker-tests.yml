@@ -8,6 +8,8 @@ on:
       - "worker/**"
       - "migrations/**"
       - ".github/scripts/publish-episode.mjs"
+      - ".github/scripts/build-episode-index.mjs"
+      - ".github/workflows/build-episode-index.yml"
       - ".github/workflows/publish-episode.yml"
       - ".github/workflows/worker-tests.yml"
   pull_request:
@@ -35,8 +37,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check publisher script syntax
-        run: node --check .github/scripts/publish-episode.mjs
+      - name: Check publisher and index builder syntax
+        run: |
+          node --check .github/scripts/publish-episode.mjs
+          node --check .github/scripts/build-episode-index.mjs
         working-directory: .
       - run: npm install
       - name: Apply all D1 migrations to a clean local database
