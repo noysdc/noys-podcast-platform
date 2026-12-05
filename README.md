@@ -30,7 +30,7 @@ An open-source podcast hosting platform built on GitHub and Cloudflare. Deploy i
 .
 ├── .github/
 │   ├── scripts/             # Workflow scripts
-│   └── workflows/           # Tests, publishing, backups, and Worker build
+│   └── workflows/           # Tests, publishing, backups, index and RSS generation, and Worker build
 ├── assets/                  # Sample artwork
 ├── docs/
 │   ├── fa/                  # Persian documentation
@@ -40,6 +40,7 @@ An open-source podcast hosting platform built on GitHub and Cloudflare. Deploy i
 │   └── sample/
 │       ├── show.json        # Podcast metadata
 │       ├── episodes.json    # Generated episode index
+│       ├── feed.xml         # Prebuilt RSS feed
 │       └── episodes/        # Episode Markdown source files
 └── worker/
     ├── src/                 # Cloudflare Worker source
