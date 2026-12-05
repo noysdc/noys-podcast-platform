@@ -17,6 +17,7 @@ test("health accepts a public GitHub repository without a read token", async () 
   const body = await response.json();
   assert.equal(body.githubConfigured, true);
   assert.equal(body.databaseConnected, true);
+  assert.equal(body.publicOriginConfigured, true);
 });
 
 test("health reports missing repository configuration", async () => {
@@ -28,4 +29,29 @@ test("health reports missing repository configuration", async () => {
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.githubConfigured, false);
+});
+
+test("health rejects an unconfigured Worker origin placeholder", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health"), {
+    DB: database(),
+    GITHUB_OWNER: "sample-owner",
+    GITHUB_REPO: "sample-repo",
+    PUBLIC_ORIGIN: "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev"
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.publicOriginConfigured, false);
+  assert.equal(body.status, "configuration_required");
+});
+
+test("health rejects a malformed public origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health"), {
+    DB: database(),
+    GITHUB_OWNER: "sample-owner",
+    GITHUB_REPO: "sample-repo",
+    PUBLIC_ORIGIN: "not-a-url"
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.publicOriginConfigured, false);
 });
