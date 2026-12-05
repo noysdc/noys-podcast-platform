@@ -57,6 +57,7 @@ Secretهای اختیاری:
 در تنظیمات مخزن GitHub:
 
 - Repository Variable با نام `D1_DATABASE_NAME` و مقدار نام پایگاه داده بسازید.
+- با ابزار age یک جفت‌کلید بسازید و مقدار عمومی آن را در Repository Variable با نام `BACKUP_AGE_RECIPIENT` ذخیره کنید. کلید خصوصی را فقط به‌صورت آفلاین و امن نگه دارید؛ هرگز آن را در GitHub قرار ندهید. بدون این متغیر، گردش‌کار پشتیبان‌گیری اجرا نمی‌شود.
 - Secret با نام `CLOUDFLARE_API_TOKEN` و مجوزهای لازم برای خواندن و خروجی گرفتن از D1 بسازید.
 - Secret با نام `CLOUDFLARE_ACCOUNT_ID` را ثبت کنید.
 
