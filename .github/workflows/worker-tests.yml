@@ -27,7 +27,6 @@ jobs:
       run:
         working-directory: worker
     steps:
-        working-directory: .
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
