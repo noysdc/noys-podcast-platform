@@ -3,7 +3,7 @@ name: Worker tests
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'audit/**']
     paths:
       - "worker/**"
       - "migrations/**"
