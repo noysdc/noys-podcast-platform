@@ -45,11 +45,10 @@ jobs:
             printf 'Missing GitHub Actions repository secrets: %s\n' "${missing[*]}"
             exit 1
           fi
-          if [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 1 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ]; then
-            echo "TELEGRAM_WEBHOOK_SECRET must be between 1 and 256 characters."
+          if [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 1 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ] || ! [[ "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "TELEGRAM_WEBHOOK_SECRET must be 1–256 characters using only letters, numbers, underscores or hyphens."
             exit 1
           fi
-
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
@@ -102,8 +101,14 @@ jobs:
             fi
             PUBLIC_ORIGIN="https://podcast-platform-worker.$SUBDOMAIN.workers.dev"
           fi
-          case "$PUBLIC_ORIGIN" in https://*) ;; *) echo "public_origin must begin with https://"; exit 1 ;; esac
-          PUBLIC_ORIGIN="${PUBLIC_ORIGIN%/}"
+          if ! [[ "$INPUT_PODCAST_SLUG" =~ ^[a-z0-9][a-z0-9-]{0,79}$ ]]; then
+            echo "primary_podcast_slug must be a lowercase slug (letters, numbers and hyphens)."
+            exit 1
+          fi
+          PUBLIC_ORIGIN="$(node -e 'const u=new URL(process.argv[1]); if(u.protocol!=="https:" || u.username || u.password || u.pathname!=="/" || u.search || u.hash) process.exit(1); process.stdout.write(u.origin)' "$PUBLIC_ORIGIN")" || {
+            echo "public_origin must be a valid HTTPS origin without a path, query or fragment."
+            exit 1
+          }
 
           DB_ID="$DB_ID" PUBLIC_ORIGIN="$PUBLIC_ORIGIN" PODCAST_SLUG="$INPUT_PODCAST_SLUG" node --input-type=module <<'NODE'
           import fs from "node:fs";
