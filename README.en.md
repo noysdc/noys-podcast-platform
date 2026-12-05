@@ -262,3 +262,7 @@ This project is released under the [MIT License](LICENSE). You may use, modify, 
 Founder & Project Designer | Iranian Podcaster
 
 An independent project to make podcast publishing tools more accessible and give creators more control over their publishing infrastructure.
+
+## Episode capacity
+
+The application does not define a fixed 45-episode cap. There is no product-level quota of 45 episodes; practical capacity remains subject to GitHub API, Cloudflare Workers and D1 limits, repository size, and request volume. “Unlimited” means no fixed quota in the software, not infinite infrastructure capacity.
