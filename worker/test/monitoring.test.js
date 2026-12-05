@@ -29,16 +29,16 @@ test("scheduled checks record D1, RSS, and missing-audio warning without exposin
       return new Response("<rss><channel><title>Podcast Platform</title></channel></rss>", { status: 200 });
     }
     if (target.includes("/contents/podcasts/sample/show.json")) {
-      const show = { podcast_id: "sample", slug: "sample", title: "Podcast Platform" };
-      return Response.json({ content: btoa(JSON.stringify(show)), encoding: "base64" });
+      const show = { podcast_id: "sample", slug: "sample", title: "Podcast Platform", website_url: "https://sample.example", feed_url: "https://sample.example/sample/feed.xml" };
+      return new Response(JSON.stringify(show), { status: 200 });
     }
-    if (target.includes("/contents/podcasts/sample/episodes")) return Response.json([]);
+    if (target.includes("/contents/podcasts/sample/episodes.json")) return new Response(JSON.stringify({ version: 1, podcast_slug: "sample", episodes: [] }), { status: 200 });
     throw new Error("Unexpected fetch " + target);
   };
   try {
     const result = await runScheduledChecks({
       DB, PUBLIC_ORIGIN: "https://sample.example", PRIMARY_PODCAST_SLUG: "sample",
-      GITHUB_OWNER: "noysdc", GITHUB_REPO: "podcast-platform", GITHUB_BRANCH: "main"
+      GITHUB_OWNER: "noysdc", GITHUB_REPO: "podcast-platform", GITHUB_BRANCH: "main", GITHUB_TOKEN: "read-token"
     });
     assert.deepEqual(result, { ok: true });
     assert.equal(records.length, 3);
