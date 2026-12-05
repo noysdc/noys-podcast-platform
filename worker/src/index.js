@@ -9,11 +9,11 @@ import { resolveRedirect } from "./redirects.js";
 import { runScheduledChecks } from "./monitoring.js";
 const json=(data,status=200)=>new Response(JSON.stringify(data,null,2),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const origin=env=>(env.PUBLIC_ORIGIN||"").replace(/\/$/,"");
-const primary=env=>env.PRIMARY_PODCAST_SLUG||"Podcast Platform";
+const primary=env=>env.PRIMARY_PODCAST_SLUG||"sample";
 async function podcastContext(env,slug) {
   validatePodcastSlug(slug);
   const cache=globalThis.caches?.default;
-  const cacheKey=new Request(`https://Podcast Platform-internal-cache.local/podcast-context-v2/${slug}`);
+  const cacheKey=new Request(`https://podcast-platform-internal-cache.local/podcast-context-v2/${slug}`);
   if(cache){const cached=await cache.match(cacheKey);if(cached)return cached.json();}
   const show=await getPodcastConfig(env,slug);
   if (["archived","paused"].includes(show.status)) throw new Error(`Podcast is ${show.status}.`);
@@ -59,7 +59,7 @@ export default { async fetch(request,env) {
       const publicOriginConfigured = Boolean(env.PUBLIC_ORIGIN && !env.PUBLIC_ORIGIN.includes("REPLACE-WITH"));
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json({
-        service:"Podcast Platform-podcast-rss", architecture:"multi-podcast",
+        service:"podcast-platform", architecture:"multi-podcast",
         status:ready?"ok":"configuration_required", time:new Date().toISOString(),
         databaseBinding:Boolean(env.DB), databaseConnected,
         githubConfigured, publicOriginConfigured
