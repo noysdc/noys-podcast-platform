@@ -12185,9 +12185,10 @@ var index_default = { async fetch(request, env) {
     if (route?.type === "root") return json2({ name: "Podcast Platform", architecture: "multi-podcast", primaryPodcast: primary(env), routes: ["/{podcast-slug}/feed.xml", "/{podcast-slug}/audio/{episode-id}", "/{podcast-slug}/e/{episode-id}", "/{podcast-slug}/chapters/{episode-id}.json", "/feed.xml (primary alias)", "/health"] });
     if (!route) return new Response("Not Found", { status: 404 });
     const { show, episodes } = await podcastContext(env, route.slug);
-    if (route.type === "feed" && request.method === "GET") {
+    if (route.type === "feed" && ["GET", "HEAD"].includes(request.method)) {
       await syncPodcastRegistry(env.DB, show, episodes);
-      const response = new Response(buildRss(show, episodes, origin(env) || url.origin), { headers: { "content-type": "application/rss+xml; charset=utf-8", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } });
+      const rss = buildRss(show, episodes, origin(env) || url.origin);
+      const response = new Response(request.method === "HEAD" ? null : rss, { headers: { "content-type": "application/rss+xml; charset=utf-8", "content-length": String(new TextEncoder().encode(rss).byteLength), "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } });
       try {
         await recordFeedRequest(env, request, show.podcast_id, response, classifyAgent(request.headers.get("user-agent") || ""));
       } catch (e) {
