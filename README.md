@@ -47,12 +47,6 @@ An open-source podcast hosting platform built on GitHub and Cloudflare. Deploy i
     └── single-file-worker.js
 ```
 
-## تعداد قسمت‌ها | Episode capacity
-
-در کد فعلی سقف ثابت ۴۵ قسمت تعریف نشده است و عدد ۴۵ محدودیت محصول نیست. تعداد قسمت‌های قابل ارائه در عمل به محدودیت‌های GitHub API، Cloudflare Workers و D1، اندازهٔ مخزن و حجم درخواست‌ها وابسته است. «نامحدود» یعنی نرم‌افزار سهمیهٔ قراردادی یا سقف ثابت ۴۵ قسمتی ندارد؛ نه اینکه ظرفیت زیرساخت بی‌نهایت باشد.
-
-There is no hard-coded 45-episode product cap in the current code. Practical capacity depends on GitHub API, Cloudflare Workers and D1 limits, repository size, and request volume. “Unlimited” means there is no fixed 45-episode or subscription-style quota in the software—not infinite infrastructure capacity.
-
 ## مجوز | License
 
 این پروژه تحت مجوز [MIT](LICENSE) منتشر می‌شود. شرایط و هزینه‌های احتمالی سرویس‌های شخص ثالث مانند GitHub و Cloudflare مستقل از مجوز این نرم‌افزار هستند.
