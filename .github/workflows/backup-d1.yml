@@ -54,7 +54,7 @@ jobs:
           age --recipient "$BACKUP_AGE_RECIPIENT" --output ../backup/podcast-d1.sql.age ../backup/podcast-d1.sql
           rm -f ../backup/podcast-d1.sql
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: podcast-d1-backup-${{ github.run_id }}
           path: backup/podcast-d1.sql.age
