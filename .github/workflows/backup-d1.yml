@@ -34,8 +34,9 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Secret CLOUDFLARE_ACCOUNT_ID is required."; exit 1; }
           test -n "$BACKUP_AGE_RECIPIENT" || { echo "Repository variable BACKUP_AGE_RECIPIENT is required; refusing to upload an unencrypted database backup."; exit 1; }
 
-      - name: Install Wrangler
-        run: npm install --global wrangler@4.45.0
+      - name: Install locked Worker dependencies
+        working-directory: worker
+        run: npm ci
 
       - name: Install age encryption tool
         run: sudo apt-get update && sudo apt-get install -y age
@@ -50,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../backup
-          wrangler d1 export "$D1_DATABASE_NAME" --remote --output ../backup/podcast-d1.sql
+          npx wrangler d1 export "$D1_DATABASE_NAME" --remote --output ../backup/podcast-d1.sql
           age --recipient "$BACKUP_AGE_RECIPIENT" --output ../backup/podcast-d1.sql.age ../backup/podcast-d1.sql
           rm -f ../backup/podcast-d1.sql
 
