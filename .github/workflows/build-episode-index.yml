@@ -39,6 +39,8 @@ jobs:
         run: npm install --no-save --package-lock=false yaml@2.8.1
 
       - name: Build episode indexes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/build-episode-index.mjs
 
       - name: Commit generated indexes
