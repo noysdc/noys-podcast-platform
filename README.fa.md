@@ -404,11 +404,45 @@ https://YOUR-WORKER/my-show/audio/EPISODE-ID
 
 بازیابی را ابتدا روی یک پایگاه دادهٔ تازه و آزمایشی انجام دهید. راهنمای کامل: [پشتیبان‌گیری و بازیابی](docs/fa/backup.md).
 
-## ربات تلگرام
+## ربات تلگرام (اختیاری)
 
-ربات تلگرام اختیاری است و برای برخی عملیات مدیریتی و مشاهدهٔ گزارش‌ها به کار می‌رود. برای فعال‌سازی آن باید توکن ربات، رمز وب‌هوک و شناسهٔ مدیر مجاز را به‌صورت Secret تنظیم کنید. فایل‌های Markdown در GitHub منبع اصلی اطلاعات قسمت‌ها باقی می‌مانند.
+ربات تلگرام یک رابط مدیریتی خصوصی است و برای کارکرد اصلی فید RSS الزامی نیست. برای فعال‌سازی، ابتدا در تلگرام به [@BotFather](https://t.me/BotFather) پیام دهید، دستور `/newbot` را اجرا کنید و توکن ربات را دریافت کنید.
 
-راهنمای تنظیم: [ربات تلگرام](docs/fa/telegram.md).
+### تنظیم اطلاعات مدیر
+
+1. به ربات خودتان پیام خصوصی بدهید و `/start` را ارسال کنید.
+2. برای دریافت شناسه‌ها، اگر وب‌هوک قبلی فعال است ابتدا آن را موقتاً حذف کنید؛ سپس آدرس زیر را با توکن خود در مرورگر باز کنید:
+
+```text
+https://api.telegram.org/bot<BOT-TOKEN>/getUpdates
+```
+
+3. مقدار `message.from.id` شناسهٔ کاربر مدیر و `message.chat.id` شناسهٔ گفت‌وگوی خصوصی است. این دو مقدار را در Secretهای `TELEGRAM_ADMIN_USER_ID` و `TELEGRAM_ADMIN_CHAT_ID` قرار دهید.
+4. یک رشتهٔ تصادفی و امن برای `TELEGRAM_WEBHOOK_SECRET` انتخاب کنید.
+5. توکن‌ها را در Worker ثبت کنید:
+
+```bash
+npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+npx wrangler secret put TELEGRAM_ADMIN_USER_ID
+npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID
+npx wrangler secret put GITHUB_WRITE_TOKEN
+```
+
+### ثبت وب‌هوک
+
+وب‌هوک را روی دامنهٔ Worker خودتان ثبت کنید. مقدار دامنه و Secret را با مقادیر واقعی جایگزین کنید:
+
+```bash
+curl -X POST "https://api.telegram.org/bot<BOT-TOKEN>/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://YOUR-WORKER.workers.dev/telegram/webhook","secret_token":"YOUR-WEBHOOK-SECRET","allowed_updates":["message","callback_query"]}'
+```
+
+پاسخ موفق باید شامل `"ok": true` باشد. سپس در ربات `/start` را بفرستید.
+
+قابلیت‌های ربات به نسخهٔ جاری پروژه وابسته است و شامل برخی عملیات مدیریتی قسمت‌ها و گزارش‌ها می‌شود. فقط شناسهٔ مدیر و گفت‌وگوی خصوصی مجاز باید امکان استفاده داشته باشند. پیش از استفادهٔ عملیاتی، محدودیت دسترسی و وب‌هوک را آزمایش کنید. راهنمای تکمیلی: [ربات تلگرام](docs/fa/telegram.md).
+
 
 ## مستندات فارسی
 
