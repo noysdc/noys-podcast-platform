@@ -14,8 +14,9 @@ This guide describes the initial setup. A clean installation and recovery must b
 
 1. Fork the repository or create an independent copy in your GitHub account.
 2. Copy `podcasts/sample` for your show.
-3. Complete your podcast metadata in `show.json`.
-4. Update `GITHUB_OWNER`, `GITHUB_REPO`, `PRIMARY_PODCAST_SLUG`, and `PUBLIC_ORIGIN` in `worker/wrangler.toml`.
+3. Complete your podcast metadata in `show.json`. In particular, `feed_url` must contain the full RSS feed URL on your final Worker domain.
+4. Update `GITHUB_OWNER`, `GITHUB_REPO`, `PRIMARY_PODCAST_SLUG`, and `PUBLIC_ORIGIN` in `worker/wrangler.toml`. `PUBLIC_ORIGIN` is the domain root only, for example `https://your-worker.your-subdomain.workers.dev`.
+5. Set `feed_url` in `podcasts/{slug}/show.json` to `https://your-worker.your-subdomain.workers.dev/{slug}/feed.xml`. Its domain must match `PUBLIC_ORIGIN`. Do not leave any sample placeholder such as `YOUR-WORKER` in place.
 
 ## 2. Create the database
 
