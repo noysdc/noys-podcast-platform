@@ -238,3 +238,23 @@ npx wrangler deploy
 این پروژه تلاشی مستقل برای در دسترس‌تر کردن ابزارهای انتشار پادکست و افزایش اختیار سازندگان است.
 
 ---
+
+
+## استقرار روی Cloudflare و عملیات زمان‌بندی‌شده
+
+برای استقرار، از بخش **Actions → Deploy Podcast Platform to Cloudflare** ورک‌فلو را دستی اجرا کن. پیش از اجرای اول، این Secrets را در تنظیمات مخزن GitHub ثبت کن:
+
+- `CLOUDFLARE_API_TOKEN`: توکن حساب Cloudflare با دسترسی‌های Workers Scripts: Edit، D1: Edit و Account Settings: Read.
+- `CLOUDFLARE_ACCOUNT_ID`: شناسه حساب Cloudflare.
+- `PODCAST_GITHUB_READ_TOKEN`: توکن GitHub با دسترسی Contents: Read برای این مخزن خصوصی.
+- `PODCAST_GITHUB_WRITE_TOKEN`: توکن GitHub با دسترسی Contents: Read و write و Actions: Write؛ ربات تلگرام با آن فایل‌های Markdown را ویرایش و ورک‌فلو ساخت فید را اجرا می‌کند.
+- `TELEGRAM_BOT_TOKEN`، `TELEGRAM_ADMIN_USER_ID`، `TELEGRAM_ADMIN_CHAT_ID` و `TELEGRAM_WEBHOOK_SECRET`: اطلاعات ربات و شناسه مدیر خصوصی.
+
+در اجرای نخست، اگر پایگاه D1 وجود نداشته باشد ساخته می‌شود؛ شناسه پایگاه و آدرس عمومی Worker در `worker/wrangler.toml` ثبت می‌شوند، migrationها اجرا می‌شوند، Worker مستقر می‌شود و وب‌هوک تلگرام ثبت خواهد شد. می‌توان آدرس HTTPS اختصاصی را در ورودی ورک‌فلو وارد کرد؛ در غیر این صورت آدرس زیردامنه `workers.dev` حساب استفاده می‌شود.
+
+پس از استقرار، زمان‌بندی‌ها بر اساس UTC هستند:
+- بررسی سلامت سرویس هر ۶ ساعت. هنگام شروع اختلال یک هشدار تلگرام و پس از رفع آن یک پیام بازیابی ارسال می‌شود؛ هشدار تکراری در هر نوبت بررسی ارسال نمی‌شود.
+- گزارش آماری روزانه ساعت ۰۹:۰۰.
+- گزارش هفتگی هر دوشنبه ساعت ۰۹:۱۵.
+
+گزارش‌ها به چت خصوصی مدیر ربات ارسال می‌شوند و شاخص‌های درخواست HTTP را نشان می‌دهند، نه تعداد شنونده یکتا یا پخش کامل.
