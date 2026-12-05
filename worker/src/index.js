@@ -62,14 +62,14 @@ export default { async fetch(request,env) {
           console.error("D1 health check failed", error);
         }
       }
-      const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO);
+      const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO && env.GITHUB_TOKEN);
       const publicOriginConfigured = isPublicOriginConfigured(env.PUBLIC_ORIGIN);
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json({
         service:"podcast-platform", architecture:"multi-podcast",
         status:ready?"ok":"configuration_required", time:new Date().toISOString(),
         databaseBinding:Boolean(env.DB), databaseConnected,
-        githubConfigured, publicOriginConfigured
+        githubConfigured, githubReadTokenConfigured:Boolean(env.GITHUB_TOKEN), publicOriginConfigured
       },ready?200:503);
     }
     const redirect = await resolveRedirect(request,env);
