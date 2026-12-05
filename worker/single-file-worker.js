@@ -12040,6 +12040,19 @@ async function handleTelegramWebhook(request, env) {
   }
 }
 
+// src/config.js
+function isPublicOriginConfigured(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  const raw = value.trim();
+  if (/(?:YOUR[-_]|REPLACE[-_ ]WITH|<[^>]+>)/i.test(raw)) return false;
+  try {
+    const url = new URL(raw);
+    return ["http:", "https:"].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
 // src/monitoring.js
 async function record(env, podcastId, type, target, status, details) {
   await env.DB.prepare(`INSERT INTO system_checks(podcast_id,check_type,target,status,details)
@@ -12059,8 +12072,8 @@ async function runScheduledChecks(env) {
     console.error("Scheduled database check failed", error);
     return { ok: false, reason: "database_check_failed" };
   }
-  if (!origin2 || origin2.includes("REPLACE-WITH")) {
-    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", "PUBLIC_ORIGIN is not configured.");
+  if (!isPublicOriginConfigured(env.PUBLIC_ORIGIN)) {
+    await record(env, podcastId, "rss", "PUBLIC_ORIGIN", "error", "PUBLIC_ORIGIN is not configured or still contains a placeholder.");
     return { ok: false, reason: "public_origin_missing" };
   }
   try {
@@ -12166,7 +12179,7 @@ var index_default = { async fetch(request, env) {
         }
       }
       const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO);
-      const publicOriginConfigured = Boolean(env.PUBLIC_ORIGIN && !env.PUBLIC_ORIGIN.includes("REPLACE-WITH"));
+      const publicOriginConfigured = isPublicOriginConfigured(env.PUBLIC_ORIGIN);
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json2({
         service: "podcast-platform",
