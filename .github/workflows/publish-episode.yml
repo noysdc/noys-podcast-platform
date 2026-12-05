@@ -29,6 +29,9 @@ jobs:
           sudo apt-get install -y ffmpeg
           npm install --prefix "$RUNNER_TEMP/Podcast Platform-publisher" --no-save --package-lock=false yaml@2.8.1
 
+      - name: Install index builder dependency
+        run: npm install --no-save --package-lock=false yaml@2.8.1
+
       - name: Check publisher script syntax
         run: node --check .github/scripts/publish-episode.mjs
 
@@ -38,13 +41,18 @@ jobs:
           EPISODE_MARKDOWN_PATH: ${{ inputs.markdown_path }}
         run: node .github/scripts/publish-episode.mjs
 
-      - name: Commit updated episode Markdown
+      - name: Rebuild podcast episode index
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node .github/scripts/build-episode-index.mjs
+
+      - name: Commit updated episode Markdown and index
         env:
           EPISODE_MARKDOWN_PATH: ${{ inputs.markdown_path }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$EPISODE_MARKDOWN_PATH"
+          git add -- "$EPISODE_MARKDOWN_PATH" podcasts/**/episodes.json
           git diff --cached --quiet && { echo "No episode metadata changes were generated."; exit 1; }
           git commit -m "Update podcast episode metadata"
           git push origin main
