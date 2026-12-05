@@ -3,7 +3,7 @@ var API = "https://api.github.com";
 var headers = (env, extra = {}) => ({
   "Accept": "application/vnd.github+json",
   "X-GitHub-Api-Version": "2022-11-28",
-  "User-Agent": "Podcast Platform-Podcast-Worker",
+  "User-Agent": "Podcast-Platform-Worker",
   ...env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {},
   ...extra
 });
@@ -35,6 +35,28 @@ async function getPodcastConfig(env, slug) {
   const root2 = env.PODCASTS_PATH || "podcasts";
   const show = await repositoryFileJson(env, `${root2}/${slug}/show.json`);
   if (show.slug !== slug || !show.podcast_id) throw new Error(`Podcast config identity mismatch for ${slug}`);
+  for (const field of ["website_url", "feed_url"]) {
+    let parsed;
+    try {
+      parsed = new URL(show[field]);
+    } catch {
+      throw new Error(`Podcast ${field} must be a complete public URL.`);
+    }
+    if (!["http:", "https:"].includes(parsed.protocol) || /example\.com|YOUR[-_ ]|REPLACE[-_ ]WITH/i.test(show[field])) {
+      throw new Error(`Replace the sample placeholder in podcast ${field} before publishing.`);
+    }
+  }
+  if (show.image_url) {
+    let image;
+    try {
+      image = new URL(show.image_url);
+    } catch {
+      throw new Error("Podcast image_url must be a complete URL.");
+    }
+    if (!["http:", "https:"].includes(image.protocol) || /example\.com|YOUR[-_ ]|REPLACE[-_ ]WITH/i.test(show.image_url)) {
+      throw new Error("Replace the sample placeholder in podcast image_url before publishing.");
+    }
+  }
   return show;
 }
 async function getPodcastEpisodes(env, slug) {
@@ -332,13 +354,13 @@ var Directives = class _Directives {
    * @param onError - May be called even if the action was successful
    * @returns `true` on success
    */
-  add(line2, onError) {
+  add(line, onError) {
     if (this.atNextDocument) {
       this.yaml = { explicit: _Directives.defaultYaml.explicit, version: "1.1" };
       this.tags = Object.assign({}, _Directives.defaultTags);
       this.atNextDocument = false;
     }
-    const parts = line2.trim().split(/[ \t]+/);
+    const parts = line.trim().split(/[ \t]+/);
     const name = parts.shift();
     switch (name) {
       case "%TAG": {
@@ -944,14 +966,14 @@ var lineComment = (str, indent, comment) => str.endsWith("\n") ? indentComment(c
 var FOLD_FLOW = "flow";
 var FOLD_BLOCK = "block";
 var FOLD_QUOTED = "quoted";
-function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
   if (!lineWidth || lineWidth < 0)
-    return text2;
+    return text;
   if (lineWidth < minContentWidth)
     minContentWidth = 0;
   const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-  if (text2.length <= endStep)
-    return text2;
+  if (text.length <= endStep)
+    return text;
   const folds = [];
   const escapedFolds = {};
   let end = lineWidth - indent.length;
@@ -968,14 +990,14 @@ function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth 
   let escStart = -1;
   let escEnd = -1;
   if (mode === FOLD_BLOCK) {
-    i = consumeMoreIndentedLines(text2, i, indent.length);
+    i = consumeMoreIndentedLines(text, i, indent.length);
     if (i !== -1)
       end = i + endStep;
   }
-  for (let ch; ch = text2[i += 1]; ) {
+  for (let ch; ch = text[i += 1]; ) {
     if (mode === FOLD_QUOTED && ch === "\\") {
       escStart = i;
-      switch (text2[i + 1]) {
+      switch (text[i + 1]) {
         case "x":
           i += 3;
           break;
@@ -992,12 +1014,12 @@ function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth 
     }
     if (ch === "\n") {
       if (mode === FOLD_BLOCK)
-        i = consumeMoreIndentedLines(text2, i, indent.length);
+        i = consumeMoreIndentedLines(text, i, indent.length);
       end = i + indent.length + endStep;
       split = void 0;
     } else {
       if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-        const next = text2[i + 1];
+        const next = text[i + 1];
         if (next && next !== " " && next !== "\n" && next !== "	")
           split = i;
       }
@@ -1009,12 +1031,12 @@ function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth 
         } else if (mode === FOLD_QUOTED) {
           while (prev === " " || prev === "	") {
             prev = ch;
-            ch = text2[i += 1];
+            ch = text[i += 1];
             overflow = true;
           }
           const j = i > escEnd + 1 ? i - 2 : escStart - 1;
           if (escapedFolds[j])
-            return text2;
+            return text;
           folds.push(j);
           escapedFolds[j] = true;
           end = j + endStep;
@@ -1029,39 +1051,39 @@ function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth 
   if (overflow && onOverflow)
     onOverflow();
   if (folds.length === 0)
-    return text2;
+    return text;
   if (onFold)
     onFold();
-  let res = text2.slice(0, folds[0]);
+  let res = text.slice(0, folds[0]);
   for (let i2 = 0; i2 < folds.length; ++i2) {
     const fold = folds[i2];
-    const end2 = folds[i2 + 1] || text2.length;
+    const end2 = folds[i2 + 1] || text.length;
     if (fold === 0)
       res = `
-${indent}${text2.slice(0, end2)}`;
+${indent}${text.slice(0, end2)}`;
     else {
       if (mode === FOLD_QUOTED && escapedFolds[fold])
-        res += `${text2[fold]}\\`;
+        res += `${text[fold]}\\`;
       res += `
-${indent}${text2.slice(fold + 1, end2)}`;
+${indent}${text.slice(fold + 1, end2)}`;
     }
   }
   return res;
 }
-function consumeMoreIndentedLines(text2, i, indent) {
+function consumeMoreIndentedLines(text, i, indent) {
   let end = i;
   let start = i + 1;
-  let ch = text2[start];
+  let ch = text[start];
   while (ch === " " || ch === "	") {
     if (i < start + indent) {
-      ch = text2[++i];
+      ch = text[++i];
     } else {
       do {
-        ch = text2[++i];
+        ch = text[++i];
       } while (ch && ch !== "\n");
       end = i;
       start = i + 1;
-      ch = text2[start];
+      ch = text[start];
     }
   }
   return end;
@@ -1759,9 +1781,9 @@ function stringifyBlockCollection({ comment, items }, ctx, { blockItemPrefix, fl
   } else {
     str = lines[0];
     for (let i = 1; i < lines.length; ++i) {
-      const line2 = lines[i];
-      str += line2 ? `
-${indent}${line2}` : "\n";
+      const line = lines[i];
+      str += line ? `
+${indent}${line}` : "\n";
     }
   }
   if (comment) {
@@ -1819,7 +1841,7 @@ function stringifyFlowCollection({ items }, ctx, { flowChars, itemIndent }) {
       str += ",";
     } else if (ctx.options.trailingComma) {
       if (ctx.options.lineWidth > 0) {
-        reqNewline || (reqNewline = lines.reduce((sum, line2) => sum + line2.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+        reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
       }
       if (reqNewline) {
         str += ",";
@@ -1835,14 +1857,14 @@ function stringifyFlowCollection({ items }, ctx, { flowChars, itemIndent }) {
     return start + end;
   } else {
     if (!reqNewline) {
-      const len = lines.reduce((sum, line2) => sum + line2.length + 2, 2);
+      const len = lines.reduce((sum, line) => sum + line.length + 2, 2);
       reqNewline = ctx.options.lineWidth > 0 && len > ctx.options.lineWidth;
     }
     if (reqNewline) {
       let str = start;
-      for (const line2 of lines)
-        str += line2 ? `
-${indentStep}${indent}${line2}` : "\n";
+      for (const line of lines)
+        str += line ? `
+${indentStep}${indent}${line}` : "\n";
       return `${str}
 ${indent}${end}`;
     } else {
@@ -3307,10 +3329,10 @@ var prettifyError = (src, lc) => (error) => {
   if (error.pos[0] === -1)
     return;
   error.linePos = error.pos.map((pos) => lc.linePos(pos));
-  const { line: line2, col } = error.linePos[0];
-  error.message += ` at line ${line2}, column ${col}`;
+  const { line, col } = error.linePos[0];
+  error.message += ` at line ${line}, column ${col}`;
   let ci = col - 1;
-  let lineStr = src.substring(lc.lineStarts[line2 - 1], lc.lineStarts[line2]).replace(/[\n\r]+$/, "");
+  let lineStr = src.substring(lc.lineStarts[line - 1], lc.lineStarts[line]).replace(/[\n\r]+$/, "");
   if (ci >= 60 && lineStr.length > 80) {
     const trimStart = Math.min(ci - 39, lineStr.length - 79);
     lineStr = "\u2026" + lineStr.substring(trimStart);
@@ -3318,8 +3340,8 @@ var prettifyError = (src, lc) => (error) => {
   }
   if (lineStr.length > 80)
     lineStr = lineStr.substring(0, 79) + "\u2026";
-  if (line2 > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
-    let prev = src.substring(lc.lineStarts[line2 - 2], lc.lineStarts[line2 - 1]);
+  if (line > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
+    let prev = src.substring(lc.lineStarts[line - 2], lc.lineStarts[line - 1]);
     if (prev.length > 80)
       prev = prev.substring(0, 79) + "\u2026\n";
     lineStr = prev + lineStr;
@@ -3327,7 +3349,7 @@ var prettifyError = (src, lc) => (error) => {
   if (/[^ ]/.test(lineStr)) {
     let count = 1;
     const end = error.linePos[1];
-    if (end?.line === line2 && end.col > col) {
+    if (end?.line === line && end.col > col) {
       count = Math.max(1, Math.min(end.col - col, 80 - ci));
     }
     const pointer = " ".repeat(ci) + "^".repeat(count);
@@ -4178,8 +4200,8 @@ function singleQuotedValue(source, onError) {
   return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
 }
 function unfoldLines(source) {
-  const line2 = /(.*?)\r?\n/sy;
-  let match = line2.exec(source);
+  const line = /(.*?)\r?\n/sy;
+  let match = line.exec(source);
   if (!match)
     return source;
   let trimEnd, trimBoth;
@@ -4192,8 +4214,8 @@ function unfoldLines(source) {
   }
   let res = match[1].replace(trimEnd, "");
   let sep2 = " ";
-  let pos = line2.lastIndex;
-  while (match = line2.exec(source)) {
+  let pos = line.lastIndex;
+  while (match = line.exec(source)) {
     const lm = match[1].replace(trimBoth, "");
     if (lm === "") {
       if (sep2 === "\n")
@@ -4204,7 +4226,7 @@ function unfoldLines(source) {
       res += sep2 + lm;
       sep2 = " ";
     }
-    pos = line2.lastIndex;
+    pos = line.lastIndex;
   }
   const last = /[ \t]*(.*)/sy;
   last.lastIndex = pos;
@@ -4984,40 +5006,40 @@ var Lexer = class {
     }
   }
   *parseStream() {
-    let line2 = this.getLine();
-    if (line2 === null)
+    let line = this.getLine();
+    if (line === null)
       return this.setNext("stream");
-    if (line2[0] === BOM) {
+    if (line[0] === BOM) {
       yield* this.pushCount(1);
-      line2 = line2.substring(1);
+      line = line.substring(1);
     }
-    if (line2[0] === "%") {
-      let dirEnd = line2.length;
-      let cs = line2.indexOf("#");
+    if (line[0] === "%") {
+      let dirEnd = line.length;
+      let cs = line.indexOf("#");
       while (cs !== -1) {
-        const ch = line2[cs - 1];
+        const ch = line[cs - 1];
         if (ch === " " || ch === "	") {
           dirEnd = cs - 1;
           break;
         } else {
-          cs = line2.indexOf("#", cs + 1);
+          cs = line.indexOf("#", cs + 1);
         }
       }
       while (true) {
-        const ch = line2[dirEnd - 1];
+        const ch = line[dirEnd - 1];
         if (ch === " " || ch === "	")
           dirEnd -= 1;
         else
           break;
       }
       const n = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
-      yield* this.pushCount(line2.length - n);
+      yield* this.pushCount(line.length - n);
       this.pushNewline();
       return "stream";
     }
     if (this.atLineEnd()) {
       const sp = yield* this.pushSpaces(true);
-      yield* this.pushCount(line2.length - sp);
+      yield* this.pushCount(line.length - sp);
       yield* this.pushNewline();
       return "stream";
     }
@@ -5058,13 +5080,13 @@ var Lexer = class {
   }
   *parseDocument() {
     yield* this.pushSpaces(true);
-    const line2 = this.getLine();
-    if (line2 === null)
+    const line = this.getLine();
+    if (line === null)
       return this.setNext("doc");
     let n = yield* this.pushIndicators();
-    switch (line2[n]) {
+    switch (line[n]) {
       case "#":
-        yield* this.pushCount(line2.length - n);
+        yield* this.pushCount(line.length - n);
       // fallthrough
       case void 0:
         yield* this.pushNewline();
@@ -5089,7 +5111,7 @@ var Lexer = class {
       case ">":
         n += yield* this.parseBlockScalarHeader();
         n += yield* this.pushSpaces(true);
-        yield* this.pushCount(line2.length - n);
+        yield* this.pushCount(line.length - n);
         yield* this.pushNewline();
         return yield* this.parseBlockScalar();
       default:
@@ -5109,11 +5131,11 @@ var Lexer = class {
       }
       sp += yield* this.pushSpaces(true);
     } while (nl + sp > 0);
-    const line2 = this.getLine();
-    if (line2 === null)
+    const line = this.getLine();
+    if (line === null)
       return this.setNext("flow");
-    if (indent !== -1 && indent < this.indentNext && line2[0] !== "#" || indent === 0 && (line2.startsWith("---") || line2.startsWith("...")) && isEmpty(line2[3])) {
-      const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line2[0] === "]" || line2[0] === "}");
+    if (indent !== -1 && indent < this.indentNext && line[0] !== "#" || indent === 0 && (line.startsWith("---") || line.startsWith("...")) && isEmpty(line[3])) {
+      const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line[0] === "]" || line[0] === "}");
       if (!atFlowEndMarker) {
         this.flowLevel = 0;
         yield FLOW_END;
@@ -5121,17 +5143,17 @@ var Lexer = class {
       }
     }
     let n = 0;
-    while (line2[n] === ",") {
+    while (line[n] === ",") {
       n += yield* this.pushCount(1);
       n += yield* this.pushSpaces(true);
       this.flowKey = false;
     }
     n += yield* this.pushIndicators();
-    switch (line2[n]) {
+    switch (line[n]) {
       case void 0:
         return "flow";
       case "#":
-        yield* this.pushCount(line2.length - n);
+        yield* this.pushCount(line.length - n);
         return "flow";
       case "{":
       case "[":
@@ -6534,14 +6556,14 @@ async function syncPodcastRegistry(db, show, episodes) {
     published_at: ep.published_at
   }));
   for (let offset = 0; offset < records.length; offset += 1e3) {
-    const chunk2 = records.slice(offset, offset + 1e3);
+    const chunk = records.slice(offset, offset + 1e3);
     statements.push(db.prepare(`INSERT INTO episodes (podcast_id,episode_id,guid,status,published_at)
       SELECT ?,json_extract(value,'$.episode_id'),json_extract(value,'$.guid'),
         json_extract(value,'$.status'),json_extract(value,'$.published_at')
       FROM json_each(?) WHERE true
       ON CONFLICT(podcast_id,episode_id) DO UPDATE SET
         status=excluded.status,published_at=excluded.published_at,
-        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, JSON.stringify(chunk2)));
+        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(show.podcast_id, JSON.stringify(chunk)));
   }
   await db.batch(statements);
 }
@@ -6686,7 +6708,7 @@ async function recordAudioRequest(env, request, podcastId, episodeId, response, 
     d.app,
     d.platform,
     d.country,
-    request.method === "GET" && !bot && (status === 200 || status === 206) ? 1 : 0,
+    request.method === "GET" && !isRange && !bot && status === 200 ? 1 : 0,
     isRange ? 1 : 0,
     request.method === "HEAD" ? 1 : 0,
     status === 200 ? 1 : 0,
@@ -10742,7 +10764,7 @@ function prettify(node, options, matcher, readonlyMatcher) {
   return compress(node, options, matcher, readonlyMatcher);
 }
 function compress(arr, options, matcher, readonlyMatcher) {
-  let text2;
+  let text;
   const compressedObj = {};
   for (let i = 0; i < arr.length; i++) {
     const tagObj = arr[i];
@@ -10755,8 +10777,8 @@ function compress(arr, options, matcher, readonlyMatcher) {
       matcher.push(property, rawAttrs);
     }
     if (property === options.textNodeName) {
-      if (text2 === void 0) text2 = tagObj[property];
-      else text2 += "" + tagObj[property];
+      if (text === void 0) text = tagObj[property];
+      else text += "" + tagObj[property];
     } else if (property === void 0) {
       continue;
     } else if (tagObj[property]) {
@@ -10794,9 +10816,9 @@ function compress(arr, options, matcher, readonlyMatcher) {
       }
     }
   }
-  if (typeof text2 === "string") {
-    if (text2.length > 0) compressedObj[options.textNodeName] = text2;
-  } else if (text2 !== void 0) compressedObj[options.textNodeName] = text2;
+  if (typeof text === "string") {
+    if (text.length > 0) compressedObj[options.textNodeName] = text;
+  } else if (text !== void 0) compressedObj[options.textNodeName] = text;
   return compressedObj;
 }
 function propName(obj) {
@@ -10919,8 +10941,8 @@ function valueText(value) {
 }
 function firstText(...values) {
   for (const value of values) {
-    const text2 = valueText(value);
-    if (text2) return text2;
+    const text = valueText(value);
+    if (text) return text;
   }
   return "";
 }
@@ -11050,9 +11072,9 @@ async function fetchFeed(rawUrl) {
     }
     const bytes = new Uint8Array(total);
     let offset = 0;
-    for (const chunk2 of chunks) {
-      bytes.set(chunk2, offset);
-      offset += chunk2.byteLength;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
     }
     return { xml: new TextDecoder("utf-8", { fatal: false }).decode(bytes), finalUrl: url.toString() };
   }
@@ -11095,7 +11117,7 @@ async function ingestExternalRss(db, rawUrl) {
     }
     const statements = [];
     for (let offset = 0; offset < records.length; offset += 250) {
-      const chunk2 = records.slice(offset, offset + 250);
+      const chunk = records.slice(offset, offset + 250);
       statements.push(db.prepare(`INSERT INTO external_episodes
         (external_episode_id,external_podcast_id,episode_key,guid,title,description,link_url,enclosure_url,published_at,duration_seconds,metadata_json,last_seen_at)
         SELECT json_extract(value,'$.external_episode_id'),?,json_extract(value,'$.episode_key'),
@@ -11106,7 +11128,7 @@ async function ingestExternalRss(db, rawUrl) {
         ON CONFLICT(external_podcast_id,guid) DO UPDATE SET
           episode_key=excluded.episode_key,title=excluded.title,description=excluded.description,
           link_url=excluded.link_url,enclosure_url=excluded.enclosure_url,published_at=excluded.published_at,
-          duration_seconds=excluded.duration_seconds,metadata_json=excluded.metadata_json,last_seen_at=excluded.last_seen_at`).bind(podcastId, JSON.stringify(chunk2)));
+          duration_seconds=excluded.duration_seconds,metadata_json=excluded.metadata_json,last_seen_at=excluded.last_seen_at`).bind(podcastId, JSON.stringify(chunk)));
     }
     statements.push(db.prepare(`UPDATE external_sync_runs SET status='success',finished_at=?,records_processed=?,details_json=?
       WHERE sync_run_id=?`).bind((/* @__PURE__ */ new Date()).toISOString(), records.length, JSON.stringify({ final_rss_url: finalUrl }), syncId));
@@ -11152,154 +11174,6 @@ async function handleExternalPodcastAdmin(request, env) {
     const clientError = /^(RSS_URL_|RSS_HOST_|RSS_FORMAT_|RSS_XML_|RSS_TITLE_|RSS_TOO_|RSS_EMPTY)/.test(error.message);
     return new Response(JSON.stringify({ error: clientError ? error.message : "RSS_IMPORT_FAILED" }), { status: clientError ? 400 : 502, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   }
-}
-
-// src/telegram-charts.js
-var WIDTH = 1e3;
-var HEIGHT = 560;
-var FONT = {
-  "0": ["111", "101", "101", "101", "111"],
-  "1": ["010", "110", "010", "010", "111"],
-  "2": ["111", "001", "111", "100", "111"],
-  "3": ["111", "001", "111", "001", "111"],
-  "4": ["101", "101", "111", "001", "001"],
-  "5": ["111", "100", "111", "001", "111"],
-  "6": ["111", "100", "111", "101", "111"],
-  "7": ["111", "001", "010", "010", "010"],
-  "8": ["111", "101", "111", "101", "111"],
-  "9": ["111", "101", "111", "001", "111"],
-  "-": ["000", "000", "111", "000", "000"],
-  ".": ["000", "000", "000", "000", "010"],
-  "/": ["001", "001", "010", "100", "100"],
-  " ": ["000", "000", "000", "000", "000"]
-};
-function canvas() {
-  const data = new Uint8Array(WIDTH * HEIGHT * 4);
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = 250;
-    data[i + 1] = 251;
-    data[i + 2] = 253;
-    data[i + 3] = 255;
-  }
-  return data;
-}
-function pixel(data, x, y, color) {
-  if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT) return;
-  const i = (Math.floor(y) * WIDTH + Math.floor(x)) * 4;
-  data[i] = color[0];
-  data[i + 1] = color[1];
-  data[i + 2] = color[2];
-  data[i + 3] = 255;
-}
-function rect(data, x, y, w, h, color) {
-  const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
-  const x1 = Math.min(WIDTH, Math.ceil(x + w)), y1 = Math.min(HEIGHT, Math.ceil(y + h));
-  for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) pixel(data, xx, yy, color);
-}
-function line(data, x0, y0, x1, y1, color, thickness = 2) {
-  let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1, err = dx + dy;
-  while (true) {
-    rect(data, x0 - thickness / 2, y0 - thickness / 2, thickness, thickness, color);
-    if (x0 === x1 && y0 === y1) break;
-    const e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
-}
-function text(data, value, x, y, scale = 3, color = [75, 88, 105]) {
-  let cursor = x;
-  for (const ch of String(value)) {
-    const glyph = FONT[ch] || FONT[" "];
-    for (let row = 0; row < glyph.length; row++) for (let col = 0; col < glyph[row].length; col++) if (glyph[row][col] === "1") rect(data, cursor + col * scale, y + row * scale, scale, scale, color);
-    cursor += 4 * scale;
-  }
-}
-function crc32(bytes) {
-  let crc = 4294967295;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let k = 0; k < 8; k++) crc = crc >>> 1 ^ (crc & 1 ? 3988292384 : 0);
-  }
-  return (crc ^ 4294967295) >>> 0;
-}
-function u32(value) {
-  return new Uint8Array([value >>> 24 & 255, value >>> 16 & 255, value >>> 8 & 255, value & 255]);
-}
-function join(parts) {
-  const size = parts.reduce((n, p) => n + p.length, 0), out = new Uint8Array(size);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-function chunk(type, data) {
-  const name = new TextEncoder().encode(type), body = join([name, data]);
-  return join([u32(data.length), body, u32(crc32(body))]);
-}
-async function encodePng(data) {
-  const raw = new Uint8Array((WIDTH * 4 + 1) * HEIGHT);
-  for (let y = 0; y < HEIGHT; y++) {
-    const start = y * (WIDTH * 4 + 1);
-    raw[start] = 0;
-    raw.set(data.subarray(y * WIDTH * 4, (y + 1) * WIDTH * 4), start + 1);
-  }
-  const compressed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
-  const header = new Uint8Array(13);
-  header.set(u32(WIDTH), 0);
-  header.set(u32(HEIGHT), 4);
-  header[8] = 8;
-  header[9] = 6;
-  return join([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", compressed), chunk("IEND", new Uint8Array())]);
-}
-async function renderDailyChart(rows = []) {
-  const data = canvas(), left = 100, right = 950, top = 65, bottom = 455, plotH = bottom - top;
-  const values = rows.map((r) => Math.max(0, Number(r.requests) || 0)), max = Math.max(1, ...values);
-  const grid = [0, 0.25, 0.5, 0.75, 1];
-  for (const f of grid) {
-    const y = bottom - f * plotH;
-    line(data, left, y, right, y, [226, 231, 237], 1);
-    text(data, String(Math.round(max * f)), 25, y - 7, 3, [100, 112, 128]);
-  }
-  line(data, left, top, left, bottom, [155, 166, 180], 2);
-  line(data, left, bottom, right, bottom, [155, 166, 180], 2);
-  if (values.length) {
-    const step = (right - left) / values.length, bar = Math.max(5, Math.min(24, step * 0.62));
-    values.forEach((value, i) => {
-      const h = value / max * (plotH - 8), x = left + i * step + (step - bar) / 2;
-      rect(data, x, bottom - h, bar, h, [37, 99, 235]);
-      if (values.length <= 15 || i % Math.ceil(values.length / 15) === 0) {
-        const date = String(rows[i].stat_date || "").slice(5).replace("-", "/");
-        text(data, date, x - 8, bottom + 20, 2, [70, 83, 100]);
-      }
-    });
-  } else text(data, "NO DATA", 440, 250, 5, [125, 135, 148]);
-  text(data, "DAILY AUDIO REQUESTS", 100, 22, 5, [30, 45, 65]);
-  return encodePng(data);
-}
-async function renderRankChart(rows = [], label = "TOP ITEMS") {
-  const data = canvas(), left = 270, right = 930, top = 85, rowH = 42;
-  const values = rows.map((r) => Math.max(0, Number(r.requests) || 0)), max = Math.max(1, ...values);
-  text(data, label, 70, 25, 5, [30, 45, 65]);
-  for (let i = 0; i < Math.max(1, rows.length); i++) {
-    const y = top + i * rowH;
-    if (i >= rows.length) {
-      text(data, "NO DATA", left, y + 5, 4, [125, 135, 148]);
-      break;
-    }
-    text(data, String(i + 1).padStart(2, "0"), 75, y + 5, 4, [75, 88, 105]);
-    rect(data, left, y, right - left, 22, [231, 236, 242]);
-    rect(data, left, y, Math.max(2, (right - left) * values[i] / max), 22, [37, 99, 235]);
-    text(data, String(values[i]), right + 15, y + 6, 3, [55, 68, 85]);
-  }
-  return encodePng(data);
 }
 
 // src/redirects.js
@@ -11371,7 +11245,7 @@ function apiHeaders(env, write = false) {
   return {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "Podcast Platform-Podcast-Telegram",
+    "User-Agent": "Podcast-Platform-Telegram",
     Authorization: `Bearer ${token}`
   };
 }
@@ -11471,16 +11345,16 @@ async function telegram(env, method, payload) {
   if (!response.ok) throw new Error(`Telegram API ${method} failed (${response.status}).`);
   return response.json();
 }
-async function send(env, chatId, text2, replyMarkup) {
+async function send(env, chatId, text, replyMarkup) {
   return telegram(env, "sendMessage", {
     chat_id: chatId,
-    text: text2,
+    text,
     disable_web_page_preview: true,
     ...replyMarkup ? { reply_markup: replyMarkup } : {}
   });
 }
-async function answer(env, callbackId, text2 = "") {
-  return telegram(env, "answerCallbackQuery", { callback_query_id: callbackId, text: text2 });
+async function answer(env, callbackId, text = "") {
+  return telegram(env, "answerCallbackQuery", { callback_query_id: callbackId, text });
 }
 async function session(env, chatId) {
   const row = await env.DB.prepare("SELECT state,data_json FROM telegram_sessions WHERE chat_id=?").bind(String(chatId)).first();
@@ -11599,17 +11473,6 @@ var APP_LABELS = {
   "unknown": "\u0646\u0627\u0645\u0634\u062E\u0635",
   "bot": "\u0631\u0628\u0627\u062A\u200C\u0647\u0627"
 };
-async function sendPhoto(env, chatId, photoBytes, caption, replyMarkup) {
-  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
-  const form = new FormData();
-  form.set("chat_id", String(chatId));
-  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample-analytics.png");
-  form.set("caption", caption.slice(0, 1e3));
-  if (replyMarkup) form.set("reply_markup", JSON.stringify(replyMarkup));
-  const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
-  if (!response.ok) throw new Error(`Telegram sendPhoto failed (${response.status}).`);
-  return response.json();
-}
 function analyticsKeyboard(days, page = "overview", episodes = []) {
   const pages = [
     [{ text: "\u0646\u0645\u0627\u06CC \u06A9\u0644\u06CC", callback_data: `stats:overview:${days}` }, { text: "\u0631\u0648\u0646\u062F \u0632\u0645\u0627\u0646\u06CC", callback_data: `stats:trend:${days}` }],
@@ -11637,12 +11500,12 @@ function analyticsCaption(report, days, page) {
     `\u06A9\u0644 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0635\u0648\u062A\u06CC: ${number(a.requests)}`,
     `\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0641\u06CC\u062F: ${number(f.requests)}`,
     `\u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627\u06CC \u062F\u0627\u0631\u0627\u06CC \u062F\u0627\u062F\u0647: ${number(report.episodes?.length)}`,
-    "\u0646\u0645\u0648\u062F\u0627\u0631 \u0632\u06CC\u0631 \u0631\u0648\u0646\u062F \u0631\u0648\u0632\u0627\u0646\u0647 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0635\u0648\u062A\u06CC \u0645\u0648\u0641\u0642 \u0631\u0627 \u0646\u0634\u0627\u0646 \u0645\u06CC\u200C\u062F\u0647\u062F.",
+    "\u0622\u0645\u0627\u0631 \u0628\u0631 \u0627\u0633\u0627\u0633 \u067E\u0627\u0633\u062E\u200C\u0647\u0627\u06CC \u06A9\u0627\u0645\u0644 \u0635\u0648\u062A\u06CC \u0648 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC HTTP \u0645\u062D\u0627\u0633\u0628\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F.",
     "\u0627\u06CC\u0646 \u0627\u0639\u062F\u0627\u062F \u0634\u0646\u0648\u0646\u062F\u0647 \u06CC\u06A9\u062A\u0627 \u06CC\u0627 \u067E\u062E\u0634 \u06A9\u0627\u0645\u0644 \u0646\u06CC\u0633\u062A\u0646\u062F."
   ].join("\n");
   if (page === "trend") return `\u{1F4C8} \u0631\u0648\u0646\u062F \u0631\u0648\u0632\u0627\u0646\u0647 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u0635\u0648\u062A\u06CC \u0645\u0648\u0641\u0642 | ${period}
 \u0647\u0631 \u0633\u062A\u0648\u0646 \u06CC\u06A9 \u0631\u0648\u0632 \u0631\u0627 \u0646\u0634\u0627\u0646 \u0645\u06CC\u200C\u062F\u0647\u062F. \u062F\u0627\u062F\u0647\u200C\u0647\u0627 \u062F\u0631\u062E\u0648\u0627\u0633\u062A HTTP \u0647\u0633\u062A\u0646\u062F\u060C \u0646\u0647 \u062A\u0639\u062F\u0627\u062F \u0634\u0646\u0648\u0646\u062F\u0647.`;
-  if (page === "episodes") return [`\u{1F3C6} \u062A\u062D\u0644\u06CC\u0644 \u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627 | ${period}`, ...(report.episodes || []).map((e, i) => `${i + 1}. ${e.episode_id}: ${number(e.requests)} \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0648\u0641\u0642`), "\u0628\u0631\u0627\u06CC \u062C\u0632\u0626\u06CC\u0627\u062A \u0647\u0631 \u0627\u067E\u06CC\u0632\u0648\u062F \u0627\u0632 \u062F\u06A9\u0645\u0647\u200C\u0647\u0627\u06CC \u0632\u06CC\u0631 \u0646\u0645\u0648\u062F\u0627\u0631 \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u06A9\u0646."].join("\n");
+  if (page === "episodes") return [`\u{1F3C6} \u062A\u062D\u0644\u06CC\u0644 \u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627 | ${period}`, ...(report.episodes || []).map((e, i) => `${i + 1}. ${e.episode_id}: ${number(e.requests)} \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0648\u0641\u0642`), "\u0628\u0631\u0627\u06CC \u062F\u06CC\u062F\u0646 \u062C\u0632\u0626\u06CC\u0627\u062A\u060C \u0627\u067E\u06CC\u0632\u0648\u062F \u0631\u0627 \u0627\u0632 \u062F\u06A9\u0645\u0647\u200C\u0647\u0627\u06CC \u0632\u06CC\u0631 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646."].join("\n");
   if (page === "apps") return [`\u{1F4F1} \u0627\u067E\u0644\u06CC\u06A9\u06CC\u0634\u0646\u200C\u0647\u0627\u06CC \u0634\u0646\u0627\u0633\u0627\u06CC\u06CC\u200C\u0634\u062F\u0647 | ${period}`, ...(report.apps || []).map((x) => `${APP_LABELS[x.app_key] || x.app_key}: ${number(x.requests)}`)].join("\n");
   if (page === "countries") return [`\u{1F30D} \u06A9\u0634\u0648\u0631\u0647\u0627 | ${period}`, ...(report.countries || []).map((x) => `${x.country_code === "ZZ" ? "\u0646\u0627\u0645\u0634\u062E\u0635" : x.country_code}: ${number(x.requests)}`)].join("\n");
   return [
@@ -11666,17 +11529,10 @@ async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
       const checks = await env.DB.prepare("SELECT check_type,target,status,details,checked_at FROM system_checks WHERE podcast_id=? ORDER BY checked_at DESC LIMIT 6").bind(report.podcast.podcast_id).all();
       report.systemChecks = checks?.results || [];
     }
-    const caption = analyticsCaption(report, days, page);
-    const markup = analyticsKeyboard(days, page, report.episodes || []);
-    let png;
-    if (page === "episodes") png = await renderRankChart(report.episodes || [], "TOP EPISODES");
-    else if (page === "apps") png = await renderRankChart(report.apps || [], "TOP APPS");
-    else if (page === "countries") png = await renderRankChart(report.countries || [], "TOP COUNTRIES");
-    else png = await renderDailyChart(report.daily || []);
-    return sendPhoto(env, chatId, png, caption, markup);
+    return send(env, chatId, analyticsCaption(report, days, page), analyticsKeyboard(days, page, report.episodes || []));
   } catch (error) {
     console.error("Telegram analytics page failed", error);
-    return send(env, chatId, "\u0633\u0627\u062E\u062A \u06AF\u0632\u0627\u0631\u0634 \u062A\u0635\u0648\u06CC\u0631\u06CC \u0628\u0627 \u062E\u0637\u0627 \u0645\u0648\u0627\u062C\u0647 \u0634\u062F. \u06AF\u0632\u0627\u0631\u0634 \u0645\u062A\u0646\u06CC \u0645\u0648\u0642\u062A:", analyticsKeyboard(days, page));
+    return send(env, chatId, "\u06AF\u0632\u0627\u0631\u0634 \u0622\u0645\u0627\u0631\u06CC \u062F\u0631 \u062D\u0627\u0644 \u062D\u0627\u0636\u0631 \u0642\u0627\u0628\u0644 \u062F\u0631\u06CC\u0627\u0641\u062A \u0646\u06CC\u0633\u062A.", analyticsKeyboard(days, page));
   }
 }
 async function showEpisodeAnalytics(env, chatId, index, days = 7) {
@@ -11684,14 +11540,12 @@ async function showEpisodeAnalytics(env, chatId, index, days = 7) {
     const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
     const episode = report.episodes?.[index];
     if (!episode) return send(env, chatId, "\u0627\u06CC\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F \u062F\u0631 \u0641\u0647\u0631\u0633\u062A \u0641\u0639\u0644\u06CC \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.", analyticsKeyboard(days, "episodes", report.episodes || []));
-    const daily = await env.DB.prepare(`SELECT stat_date,COALESCE(SUM(valid_request_count),0) AS requests
-      FROM daily_episode_stats WHERE podcast_id=? AND episode_id=? AND stat_date BETWEEN ? AND ?
-      GROUP BY stat_date ORDER BY stat_date ASC`).bind(report.podcast.podcast_id, episode.episode_id, report.range.start, report.range.end).all();
-    const png = await renderDailyChart(daily?.results || []);
     const n = new Intl.NumberFormat("fa-IR").format(Number(episode.requests || 0));
-    return sendPhoto(env, chatId, png, `\u{1F3A7} ${episode.episode_id}
-\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0635\u0648\u062A\u06CC \u0645\u0648\u0641\u0642 \u062F\u0631 \u0627\u06CC\u0646 \u0628\u0627\u0632\u0647: ${n}
-\u0627\u06CC\u0646 \u0634\u0627\u062E\u0635 \u062A\u0639\u062F\u0627\u062F \u0634\u0646\u0648\u0646\u062F\u0647 \u06CC\u0627 \u0645\u062F\u062A \u06AF\u0648\u0634\u200C\u062F\u0627\u062F\u0646 \u0646\u06CC\u0633\u062A.`, keyboard([
+    const ranges = new Intl.NumberFormat("fa-IR").format(Number(episode.range_requests || 0));
+    return send(env, chatId, `\u{1F3A7} ${episode.episode_id}
+\u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC \u06A9\u0627\u0645\u0644 \u0635\u0648\u062A\u06CC \u062F\u0631 \u0627\u06CC\u0646 \u0628\u0627\u0632\u0647: ${n}
+\u062F\u0631\u062E\u0648\u0627\u0633\u062A\u200C\u0647\u0627\u06CC Range: ${ranges}
+\u0627\u06CC\u0646 \u0634\u0627\u062E\u0635 \u062A\u0639\u062F\u0627\u062F \u0634\u0646\u0648\u0646\u062F\u0647 \u06CC\u06A9\u062A\u0627 \u06CC\u0627 \u0645\u062F\u062A \u06AF\u0648\u0634\u200C\u062F\u0627\u062F\u0646 \u0646\u06CC\u0633\u062A.`, keyboard([
       [{ text: "\u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0627\u067E\u06CC\u0632\u0648\u062F\u0647\u0627", callback_data: `stats:episodes:${days}` }],
       [{ text: "\u0646\u0645\u0627\u06CC \u06A9\u0644\u06CC", callback_data: `stats:overview:${days}` }]
     ]));
@@ -12301,7 +12155,7 @@ var index_default = { async fetch(request, env) {
           console.error("D1 health check failed", error);
         }
       }
-      const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO);
+      const githubConfigured = Boolean(env.GITHUB_OWNER && env.GITHUB_REPO && env.GITHUB_TOKEN);
       const publicOriginConfigured = isPublicOriginConfigured(env.PUBLIC_ORIGIN);
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json2({
@@ -12312,6 +12166,7 @@ var index_default = { async fetch(request, env) {
         databaseBinding: Boolean(env.DB),
         databaseConnected,
         githubConfigured,
+        githubReadTokenConfigured: Boolean(env.GITHUB_TOKEN),
         publicOriginConfigured
       }, ready ? 200 : 503);
     }
