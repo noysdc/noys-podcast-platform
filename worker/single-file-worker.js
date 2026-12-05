@@ -11233,7 +11233,7 @@ function validateRedirectDestination(raw, publicOrigin = "") {
   url.hash = "";
   return url;
 }
-function feedRedirectPaths(slug, primarySlug = "Podcast Platform") {
+function feedRedirectPaths(slug, primarySlug = "sample") {
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(slug || ""))) {
     throw new Error("REDIRECT_SLUG_INVALID");
   }
@@ -11491,7 +11491,7 @@ async function sendPhoto(env, chatId, photoBytes, caption, replyMarkup) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured.");
   const form = new FormData();
   form.set("chat_id", String(chatId));
-  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "Podcast Platform-analytics.png");
+  form.set("photo", new Blob([photoBytes], { type: "image/png" }), "sample-analytics.png");
   form.set("caption", caption.slice(0, 1e3));
   if (replyMarkup) form.set("reply_markup", JSON.stringify(replyMarkup));
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
@@ -11548,7 +11548,7 @@ function analyticsCaption(report, days, page) {
 }
 async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
   try {
-    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "Podcast Platform", days);
+    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
     if (!report.found) return send(env, chatId, "\u0647\u0646\u0648\u0632 \u0627\u0637\u0644\u0627\u0639\u0627\u062A \u067E\u0627\u062F\u06A9\u0633\u062A \u062F\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", mainMenu());
     if (page === "health") {
       const checks = await env.DB.prepare("SELECT check_type,target,status,details,checked_at FROM system_checks WHERE podcast_id=? ORDER BY checked_at DESC LIMIT 6").bind(report.podcast.podcast_id).all();
@@ -11569,7 +11569,7 @@ async function showAnalyticsPage(env, chatId, page = "overview", days = 7) {
 }
 async function showEpisodeAnalytics(env, chatId, index, days = 7) {
   try {
-    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "Podcast Platform", days);
+    const report = await loadAnalytics(env, env.PRIMARY_PODCAST_SLUG || "sample", days);
     const episode = report.episodes?.[index];
     if (!episode) return send(env, chatId, "\u0627\u06CC\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F \u062F\u0631 \u0641\u0647\u0631\u0633\u062A \u0641\u0639\u0644\u06CC \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.", analyticsKeyboard(days, "episodes", report.episodes || []));
     const daily = await env.DB.prepare(`SELECT stat_date,COALESCE(SUM(valid_request_count),0) AS requests
@@ -11589,7 +11589,7 @@ async function showEpisodeAnalytics(env, chatId, index, days = 7) {
   }
 }
 async function loadPrimaryShow(env) {
-  const slug = env.PRIMARY_PODCAST_SLUG || "Podcast Platform";
+  const slug = env.PRIMARY_PODCAST_SLUG || "sample";
   const file = await githubGet(env, `${ROOT}/${slug}/show.json`);
   const show = JSON.parse(file.content);
   if (!show.podcast_id || show.slug !== slug) throw new Error("\u067E\u06CC\u06A9\u0631\u0628\u0646\u062F\u06CC \u067E\u0627\u062F\u06A9\u0633\u062A \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.");
@@ -11626,7 +11626,7 @@ ${lines.join("\n\n")}
 }
 async function startRedirect(env, chatId) {
   const show = await loadPrimaryShow(env);
-  const paths = feedRedirectPaths(show.slug, env.PRIMARY_PODCAST_SLUG || "Podcast Platform");
+  const paths = feedRedirectPaths(show.slug, env.PRIMARY_PODCAST_SLUG || "sample");
   await saveSession(env, chatId, "redirect_destination", { slug: show.slug, podcast_id: show.podcast_id, title: show.title, source_paths: paths });
   return send(env, chatId, `\u0627\u0646\u062A\u0642\u0627\u0644 \u0641\u06CC\u062F \u067E\u0627\u062F\u06A9\u0633\u062A: ${show.title}
 \u0645\u0628\u062F\u0623\u0647\u0627:
@@ -11767,7 +11767,7 @@ async function startIncomingImport(env, chatId) {
   return send(env, chatId, "\u0622\u062F\u0631\u0633 \u06A9\u0627\u0645\u0644 RSS \u067E\u0627\u062F\u06A9\u0633\u062A \u0642\u0628\u0644\u06CC \u0631\u0627 \u0628\u0641\u0631\u0633\u062A. \u0641\u0642\u0637 \u0641\u06CC\u062F \u0639\u0645\u0648\u0645\u06CC HTTPS \u067E\u0630\u06CC\u0631\u0641\u062A\u0647 \u0645\u06CC\u200C\u0634\u0648\u062F. \u062D\u062F\u0627\u06A9\u062B\u0631 \u06F2\u06F5 \u0627\u067E\u06CC\u0632\u0648\u062F \u062F\u0631 \u0647\u0631 \u0645\u0631\u062D\u0644\u0647 \u0628\u0647\u200C\u0635\u0648\u0631\u062A \u067E\u06CC\u0634\u200C\u0646\u0648\u06CC\u0633 \u0648\u0627\u0631\u062F \u0645\u06CC\u200C\u0634\u0648\u0646\u062F. \u0641\u0627\u06CC\u0644\u200C\u0647\u0627\u06CC \u0635\u0648\u062A\u06CC \u0645\u0646\u062A\u0642\u0644 \u0646\u0645\u06CC\u200C\u0634\u0648\u0646\u062F.\n\n\u0628\u0631\u0627\u06CC \u0644\u063A\u0648: /cancel");
 }
 async function showEpisodes(env, chatId) {
-  const files = await listEpisodeFiles(env, env.PRIMARY_PODCAST_SLUG || "Podcast Platform");
+  const files = await listEpisodeFiles(env, env.PRIMARY_PODCAST_SLUG || "sample");
   if (!files.length) return send(env, chatId, "\u0647\u0646\u0648\u0632 \u0627\u067E\u06CC\u0632\u0648\u062F\u06CC \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", mainMenu());
   const rows = [];
   for (const file of files.slice(0, 20)) {
@@ -11916,7 +11916,7 @@ ${current.data.confirmation_phrase}
       chapters: { items: [] },
       internal_notes: ""
     };
-    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "Podcast Platform"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
+    const path = `${ROOT}/${env.PRIMARY_PODCAST_SLUG || "sample"}/episodes/${base.replace(/\.[^.]+$/, "")}.md`;
     const content = renderDocument(metadata, "\n\n## \u0645\u062A\u0646 \u0627\u067E\u06CC\u0632\u0648\u062F\n\n");
     try {
       await githubWrite(env, path, content, "Telegram: create draft episode");
@@ -12047,7 +12047,7 @@ async function record(env, podcastId, type, target, status, details) {
 }
 async function runScheduledChecks(env) {
   if (!env.DB) return { ok: false, reason: "database_binding_missing" };
-  const slug = env.PRIMARY_PODCAST_SLUG || "Podcast Platform";
+  const slug = env.PRIMARY_PODCAST_SLUG || "sample";
   const origin2 = String(env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
   let podcastId = null;
   try {
@@ -12116,11 +12116,11 @@ async function runScheduledChecks(env) {
 // src/index.js
 var json2 = (data, status = 200) => new Response(JSON.stringify(data, null, 2), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 var origin = (env) => (env.PUBLIC_ORIGIN || "").replace(/\/$/, "");
-var primary = (env) => env.PRIMARY_PODCAST_SLUG || "Podcast Platform";
+var primary = (env) => env.PRIMARY_PODCAST_SLUG || "sample";
 async function podcastContext(env, slug) {
   validatePodcastSlug(slug);
   const cache = globalThis.caches?.default;
-  const cacheKey = new Request(`https://Podcast Platform-internal-cache.local/podcast-context-v2/${slug}`);
+  const cacheKey = new Request(`https://podcast-platform-internal-cache.local/podcast-context-v2/${slug}`);
   if (cache) {
     const cached = await cache.match(cacheKey);
     if (cached) return cached.json();
@@ -12169,7 +12169,7 @@ var index_default = { async fetch(request, env) {
       const publicOriginConfigured = Boolean(env.PUBLIC_ORIGIN && !env.PUBLIC_ORIGIN.includes("REPLACE-WITH"));
       const ready = databaseConnected && githubConfigured && publicOriginConfigured;
       return json2({
-        service: "Podcast Platform-podcast-rss",
+        service: "podcast-platform",
         architecture: "multi-podcast",
         status: ready ? "ok" : "configuration_required",
         time: (/* @__PURE__ */ new Date()).toISOString(),
